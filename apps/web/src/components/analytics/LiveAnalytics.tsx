@@ -50,22 +50,25 @@ const types: Record<string, string> = {
   personal_ip: "职人",
   store_ip: "门店",
 };
-const tabs = [
+const homeTabs = [
+  { key: "content", label: "内容运营" },
+  { key: "business", label: "经营贡献" },
+];
+const analyticsTabs = [
   { key: "accounts", label: "账号与视频" },
   { key: "templates", label: "模板效果" },
   { key: "orders", label: "订单与核销" },
 ];
 export default function LiveAnalytics({
-  page,
+  area = "analytics",
 }: {
-  page?: "content" | "business";
+  area?: "home" | "analytics";
 }) {
   const [params, setParams] = useSearchParams();
-  const active =
-    page ||
-    (tabs.some((t) => t.key === params.get("tab"))
-      ? params.get("tab")!
-      : "accounts");
+  const tabs = area === "home" ? homeTabs : analyticsTabs;
+  const active = tabs.some((t) => t.key === params.get("tab"))
+    ? params.get("tab")!
+    : tabs[0].key;
   const [period, setPeriod] = useState<[string, string]>(() => {
     const yesterday = dayjs().utcOffset(480).subtract(1, "day");
     return [
@@ -179,7 +182,7 @@ export default function LiveAnalytics({
           {data?.syncedAt ? dayjs(data.syncedAt).format("MM.DD HH:mm") : "—"}
         </Typography.Text>
       </div>
-      {!page && <Tabs activeKey={active} onChange={goTab} items={tabs} />}
+      <Tabs activeKey={active} onChange={goTab} items={tabs} />
       {(overview.error || status.error) && (
         <Alert
           type="error"
@@ -235,7 +238,7 @@ export default function LiveAnalytics({
             : data?.templates.find((t) => t.id === detailTemplate)?.title ||
               "模板"
         } · 视频明细`}
-        open={page === "content" && !!(detailAccount || detailTemplate)}
+        open={active === "content" && !!(detailAccount || detailTemplate)}
         onCancel={() => {
           setDetailAccount(null);
           setDetailTemplate(null);
