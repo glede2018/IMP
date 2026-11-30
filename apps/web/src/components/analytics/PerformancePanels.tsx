@@ -69,7 +69,7 @@ export function MetricCards({
     </Row>
   );
 }
-function VideoTable({
+export function VideoTable({
   videos,
   onVideo,
 }: {

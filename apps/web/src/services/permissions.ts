@@ -1,7 +1,7 @@
 import type { UserInfo } from "@/types";
 export function menuKey(path: string) {
   if (path === "/material-categories") return "assets";
-  if (path === "/") return "home";
+  if (path === "/" || path === "/home/business") return "home";
   if (path.startsWith("/permissions/")) return path.split("/")[2];
   if (path === "/organization") return "users";
   if (path === "/video-editor") return "works";

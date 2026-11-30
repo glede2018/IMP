@@ -33,8 +33,12 @@ import { useAuth } from "@/contexts/AuthContext";
  * 主导航配置
  * 一级目录：系统首页、账号管理、内容创作、策略中心、数据中心、帮助中心、设置
  */
+const homeNav = [
+  { key: "/", icon: <BarChartOutlined />, label: "内容运营" },
+  { key: "/home/business", icon: <AppstoreOutlined />, label: "经营贡献" },
+];
+const isHomeActive = (pathname: string) => homeNav.some(item => item.key === pathname);
 const topNav = [
-  { key: "/", icon: <DashboardOutlined />, label: "系统首页" },
   { key: "/accounts", icon: <UserOutlined />, label: "账号管理" },
 ];
 
@@ -117,7 +121,8 @@ function isStrategyActive(pathname: string): boolean {
 
 /** 路由标题映射，用于顶栏展示 */
 const pageTitleMap: Record<string, string> = {
-  "/": "系统首页",
+  "/": "内容运营",
+  "/home/business": "经营贡献",
   "/accounts": "账号管理",
   "/templates": "模板市场",
   "/template-catalog": "模板列表",
@@ -177,6 +182,7 @@ export default function MainLayout() {
       }
       return next;
     });
+  const [homeOpen, setHomeOpen] = useState(isHomeActive(location.pathname));
   const [contentOpen, setContentOpen] = useState(
     isContentCreationActive(location.pathname),
   );
@@ -189,6 +195,7 @@ export default function MainLayout() {
 
   useEffect(() => {
     if (isSettingsActive(location.pathname)) setSettingsOpen(true);
+    if (isHomeActive(location.pathname)) setHomeOpen(true);
   }, [location.pathname]);
 
   const settingsActive = isSettingsActive(location.pathname);
@@ -281,6 +288,18 @@ export default function MainLayout() {
 
         {/* 导航菜单 */}
         <nav className="flex-1 py-4 space-y-1 overflow-y-auto no-scrollbar">
+          {homeNav.some(item => canAccess(user, item.key)) && (
+            <SidebarGroup
+              id="home"
+              label="系统首页"
+              icon={<DashboardOutlined />}
+              items={homeNav.filter(item => canAccess(user, item.key))}
+              collapsed={collapsed}
+              open={homeOpen}
+              active={isHomeActive(location.pathname)}
+              onToggle={() => setHomeOpen(value => !value)}
+            />
+          )}
           {topNav
             .filter((item) => canAccess(user, item.key))
             .map((item) => (

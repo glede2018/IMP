@@ -89,6 +89,7 @@ export const router = createBrowserRouter([
     ),
     children: [
       { index: true, element: <Home /> },
+      { path: "home/business", element: <Home page="business" /> },
       { path: "accounts", element: <Accounts /> },
       { path: "assets", element: <Assets /> },
       { path: "material-categories", element: <MaterialCategories /> },

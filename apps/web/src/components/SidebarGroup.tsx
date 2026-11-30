@@ -81,6 +81,7 @@ export default function SidebarGroup({
             <NavLink
               key={item.key}
               to={item.key}
+              end={item.key === "/"}
               className={({ isActive }) =>
                 `yp-sidebar-subitem ${isActive ? "active" : ""}`
               }

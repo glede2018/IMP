@@ -82,8 +82,12 @@ class TrackingTagDto {
   @IsString() @Length(1, 101) tag!: string;
   @IsString() @Length(1, 30) version!: string;
 }
-function permission(req: AuthRequest, key: string) {
-  if (!hasPermission(permissionsFor(req.user), key))
+function permission(req: AuthRequest, key: string, ...alternatives: string[]) {
+  if (
+    ![key, ...alternatives].some((value) =>
+      hasPermission(permissionsFor(req.user), value),
+    )
+  )
     throw new ForbiddenException("没有此操作权限");
 }
 export function dateRange(query: { start?: string; end?: string }) {
@@ -1323,7 +1327,7 @@ export class DouyinAnalyticsService implements OnModuleInit, OnModuleDestroy {
 export class DouyinAnalyticsController {
   constructor(private service: DouyinAnalyticsService) {}
   @Get("status") status(@Req() req: AuthRequest) {
-    permission(req, "analytics");
+    permission(req, "analytics", "home");
     return this.service.status(req.user.organizationId);
   }
   @Post("accounts/:id/sync") sync(
@@ -1340,7 +1344,7 @@ export class DouyinAnalyticsController {
     @Req() req: AuthRequest,
     @Query() query: DateQuery,
   ) {
-    permission(req, "analytics");
+    permission(req, "analytics", "home");
     return this.service.overview(req.user.organizationId, query);
   }
   @Get("tags") tags(@Req() req: AuthRequest) {

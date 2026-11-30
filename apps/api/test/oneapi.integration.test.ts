@@ -41,6 +41,13 @@ test("OneAPI 同步扫码授权账号：权限和组织隔离、零点计划、�
       ...fixtureAccess("viewer", org.id),
     },
   });
+  const homeUser = await db.user.create({ data: {
+    username: `${org.id}_home`, name: "首页只读", phone: "183" + String(Date.now()).slice(-8),
+    organizationId: org.id, passwordHash: hashPassword(password),
+    assignments: { create: { role: { create: {
+      organizationId: org.id, name: "首页查看", code: "home-only", permissions: ["home"],
+    } } } },
+  } });
   const original = OneApiDataProvider.prototype.request;
   const secUid = "MS4wLjABAAAA_example_profile";
   let quota = false;
@@ -116,6 +123,12 @@ test("OneAPI 同步扫码授权账号：权限和组织隔离、零点计划、�
   try {
     const cookie = await login(admin.phone);
     const readonly = await login(viewer.phone);
+    const homeCookie = await login(homeUser.phone);
+    assert.equal((await request("/analytics/social/status", homeCookie)).status, 200);
+    assert.equal((await request("/analytics/social/overview", homeCookie)).status, 200);
+    assert.equal((await request("/analytics/social/tags", homeCookie)).status, 403);
+    assert.equal((await request("/analytics/social/accounts/not-an-account/sync", homeCookie, "POST", {})).status, 403);
+
     const account = await db.account.create({
       data: {
         organizationId: org.id,

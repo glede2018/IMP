@@ -11,6 +11,7 @@ import {
   DatePicker,
   Descriptions,
   Drawer,
+  Modal,
   Select,
   Skeleton,
   Space,
@@ -33,6 +34,7 @@ import {
   TemplatePerformance,
   OrderPerformance,
   BusinessPerformance,
+  VideoTable,
 } from "./PerformancePanels";
 const text = (v: number | null | undefined) =>
   v == null ? "—" : v.toLocaleString("zh-CN");
@@ -49,17 +51,21 @@ const types: Record<string, string> = {
   store_ip: "门店",
 };
 const tabs = [
-  { key: "content", label: "内容运营" },
-  { key: "business", label: "经营贡献" },
   { key: "accounts", label: "账号与视频" },
   { key: "templates", label: "模板效果" },
   { key: "orders", label: "订单与核销" },
 ];
-export default function LiveAnalytics() {
+export default function LiveAnalytics({
+  page,
+}: {
+  page?: "content" | "business";
+}) {
   const [params, setParams] = useSearchParams();
-  const active = tabs.some((t) => t.key === params.get("tab"))
-    ? params.get("tab")!
-    : "content";
+  const active =
+    page ||
+    (tabs.some((t) => t.key === params.get("tab"))
+      ? params.get("tab")!
+      : "accounts");
   const [period, setPeriod] = useState<[string, string]>(() => {
     const yesterday = dayjs().utcOffset(480).subtract(1, "day");
     return [
@@ -173,7 +179,7 @@ export default function LiveAnalytics() {
           {data?.syncedAt ? dayjs(data.syncedAt).format("MM.DD HH:mm") : "—"}
         </Typography.Text>
       </div>
-      <Tabs activeKey={active} onChange={goTab} items={tabs} />
+      {!page && <Tabs activeKey={active} onChange={goTab} items={tabs} />}
       {(overview.error || status.error) && (
         <Alert
           type="error"
@@ -198,14 +204,8 @@ export default function LiveAnalytics() {
             <ContentOperations
               data={data}
               onVideo={setVideo}
-              onAccount={(id) => {
-                setDetailAccount(id);
-                goTab("accounts");
-              }}
-              onTemplate={(id) => {
-                setDetailTemplate(id);
-                goTab("templates");
-              }}
+              onAccount={setDetailAccount}
+              onTemplate={setDetailTemplate}
             />
           )}
           {active === "accounts" && (
@@ -228,6 +228,34 @@ export default function LiveAnalytics() {
           {active === "business" && <BusinessPerformance />}
         </>
       )}
+      <Modal
+        title={`${
+          detailAccount
+            ? data?.accounts.find((a) => a.id === detailAccount)?.name || "账号"
+            : data?.templates.find((t) => t.id === detailTemplate)?.title ||
+              "模板"
+        } · 视频明细`}
+        open={page === "content" && !!(detailAccount || detailTemplate)}
+        onCancel={() => {
+          setDetailAccount(null);
+          setDetailTemplate(null);
+        }}
+        footer={null}
+        width={1440}
+        className="dc-performance-page"
+        styles={{ body: { maxHeight: "65dvh", overflowY: "auto" } }}
+        destroyOnClose
+      >
+        <VideoTable
+          key={detailAccount || detailTemplate}
+          videos={(data?.videos || []).filter((v) =>
+            detailAccount
+              ? v.accountId === detailAccount
+              : v.template?.id === detailTemplate,
+          )}
+          onVideo={setVideo}
+        />
+      </Modal>
       <Drawer
         title="视频明细"
         zIndex={1100}

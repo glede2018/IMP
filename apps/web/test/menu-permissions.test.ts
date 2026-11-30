@@ -17,3 +17,16 @@ test("模板列表与市场使用各自菜单权限，管理员仍可访问两�
     assert.equal(canAccess(user, "/templates"), market);
   }
 });
+
+test("内容运营和经营贡献归属系统首页权限，数据中心仍独立授权", () => {
+  assert.equal(menuKey("/"), "home");
+  assert.equal(menuKey("/home/business"), "home");
+  const home = { permissions: ["home"] } as UserInfo;
+  assert.equal(canAccess(home, "/"), true);
+  assert.equal(canAccess(home, "/home/business"), true);
+  assert.equal(canAccess(home, "/analytics"), false);
+  const analytics = { permissions: ["analytics"] } as UserInfo;
+  assert.equal(canAccess(analytics, "/"), false);
+  assert.equal(canAccess(analytics, "/home/business"), false);
+  assert.equal(canAccess(analytics, "/analytics"), true);
+});
