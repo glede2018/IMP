@@ -420,6 +420,9 @@ export default function Works() {
               key={preview.id}
               src={preview.previewUrl || undefined}
               controls
+              autoPlay
+              muted
+              playsInline
               preload="metadata"
               style={{
                 width: "100%",

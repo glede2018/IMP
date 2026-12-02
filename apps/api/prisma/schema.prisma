@@ -38,6 +38,10 @@ model Store {
  @@unique([organizationId,name])
 }
 model User {
+ keyWallet KeyWallet?
+ keyLedger KeyLedger[]
+ keyReservations KeyReservation[]
+ rechargeOrders RechargeOrder[]
  id String @id @default(cuid())
  username String @unique
  lastLoginAt DateTime?
@@ -90,6 +94,7 @@ model Account {
  @@index([platform,id])
 }
 model Asset {
+ creatorId String?
  id String @id @default(cuid())
  organizationId String
  organization Organization @relation(fields:[organizationId],references:[id])
@@ -108,8 +113,11 @@ model Asset {
  templateCovers Template[]
  works Work[]
  @@index([organizationId,type])
+ @@index([organizationId,creatorId])
 }
 model Template {
+ estimatedKeys Int?
+ templateFeeKeys Int @default(0)
  active Boolean @default(true)
  sourceTemplateId String?
  revision Int @default(1)
@@ -139,6 +147,7 @@ enum WorkStatus {
  rejected
 }
 model Work {
+ creatorId String?
  caption String @default("")
  publishTags String[] @default([])
  templateSnapshot Json?
@@ -160,6 +169,7 @@ model Work {
  createdAt DateTime @default(now())
  updatedAt DateTime @updatedAt
  @@index([organizationId,status])
+ @@index([organizationId,creatorId])
 }
 model HelpResource {
  id String @id @default(cuid())
@@ -270,6 +280,7 @@ model Material {
  deletedAt DateTime?
  files MaterialFile[]
  @@index([organizationId,type,deletedAt,createdAt])
+ @@index([organizationId,creatorId])
 }
 model MaterialFile {
  id String @id @default(cuid())
@@ -431,6 +442,7 @@ model VideoCreationDraft {
  @@index([status,leaseUntil])
  @@unique([organizationId,requestId])
  @@index([organizationId,createdAt])
+ @@index([organizationId,creatorId])
 }
 
 model ModelGeneration {
@@ -453,4 +465,72 @@ model ModelGeneration {
  finishedAt DateTime?
  @@unique([organizationId,requestId])
  @@index([status,leaseUntil])
+}
+
+model KeyWallet {
+ userId String @id
+ user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+ balance Int @default(0)
+ reserved Int @default(0)
+ updatedAt DateTime @updatedAt
+}
+model KeyLedger {
+ id String @id @default(cuid())
+ userId String
+ user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+ kind String
+ amount Int
+ balanceAfter Int
+ reservedAfter Int
+ reference String @unique
+ description String
+ actorId String?
+ createdAt DateTime @default(now())
+ @@index([userId,createdAt])
+}
+model KeyReservation {
+ id String @id
+ userId String
+ user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+ estimated Int
+ actual Int?
+ status String @default("reserved")
+ description String
+ createdAt DateTime @default(now())
+ settledAt DateTime?
+ @@index([userId,status])
+}
+model RechargePackage {
+ id String @id @default(cuid())
+ organizationId String
+ code String
+ name String
+ keys Int
+ amountFen Int
+ active Boolean @default(true)
+ sortOrder Int @default(0)
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ @@unique([organizationId,code])
+ @@index([organizationId,active,sortOrder])
+}
+model RechargeOrder {
+ id String @id @default(cuid())
+ orderNo String @unique
+ organizationId String
+ userId String
+ user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+ requestId String
+ packageId String
+ packageName String
+ keys Int
+ amountFen Int
+ status String @default("PENDING")
+ qrUrl String?
+ tradeNo String? @unique
+ expiresAt DateTime
+ paidAt DateTime?
+ createdAt DateTime @default(now())
+ @@unique([userId,requestId])
+ @@index([userId,createdAt])
 }

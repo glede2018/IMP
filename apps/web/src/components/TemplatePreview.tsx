@@ -107,6 +107,7 @@ export default function TemplatePreview({
           className={`yp-template-preview-video ${revealVideo ? "is-visible" : ""}`}
           src={url}
           poster={cover || undefined}
+          autoPlay={active}
           muted
           loop
           playsInline

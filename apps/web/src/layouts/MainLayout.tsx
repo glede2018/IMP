@@ -8,7 +8,6 @@ import {
   HighlightOutlined,
   BarChartOutlined,
   QuestionCircleOutlined,
-  BellOutlined,
   BulbOutlined,
   LogoutOutlined,
   SwapOutlined,
@@ -24,7 +23,7 @@ import {
   SafetyCertificateOutlined,
   TeamOutlined,
 } from "@ant-design/icons";
-import { Badge, Avatar, Button, Dropdown, App, Spin, Tooltip } from "antd";
+import { Avatar, Button, Dropdown, App, Spin, Tooltip } from "antd";
 import GlobalSearch from "@/components/GlobalSearch";
 import { canAccess } from "@/services/permissions";
 import { useAuth } from "@/contexts/AuthContext";
@@ -342,6 +341,7 @@ export default function MainLayout() {
               >
                 <NavLink
                   to={item.key}
+                  end
                   className={({ isActive }) =>
                     `yp-sidebar-link ${isActive ? "active" : ""}`
                   }
@@ -364,13 +364,9 @@ export default function MainLayout() {
             />
           )}
         </nav>
-
       </aside>
 
-      <Tooltip
-        title={collapsed ? "展开导航" : "收起导航"}
-        placement="bottom"
-      >
+      <Tooltip title={collapsed ? "展开导航" : "收起导航"} placement="bottom">
         <Button
           type="text"
           className="yp-sidebar-collapse"
@@ -393,25 +389,6 @@ export default function MainLayout() {
           </h1>
           <div className="flex items-center gap-4">
             <GlobalSearch />
-            <Badge count={3} size="small">
-              <button
-                className="w-9 h-9 rounded-lg flex items-center justify-center transition-colors"
-                style={{
-                  color: "var(--yp-neutral-600)",
-                  background: "transparent",
-                  border: "none",
-                  cursor: "pointer",
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.background = "var(--yp-neutral-100)";
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.background = "transparent";
-                }}
-              >
-                <BellOutlined />
-              </button>
-            </Badge>
             <Dropdown
               menu={{ items: accountMenuItems }}
               trigger={["click"]}

@@ -1,3 +1,4 @@
+import { personalScope, isSuperAdmin } from "./personal-scope.js";
 import { metricSource, oneapiEnabled } from "./oneapi.js";
 import { IsBoolean, IsIn, IsOptional } from "class-validator";
 import { validateTemplateConfig } from "./workflow-definition.js";
@@ -109,7 +110,30 @@ export class Operations {
   }
   async asset(id: string, req: AuthRequest) {
     const a = await this.db.asset.findFirst({
-      where: { id, organizationId: req.user.organizationId },
+      where: {
+        id,
+        organizationId: req.user.organizationId,
+        ...(!isSuperAdmin(req)
+          ? {
+              OR: [
+                { creatorId: req.user.id },
+                {
+                  materialFiles: {
+                    some: { material: { creatorId: req.user.id } },
+                  },
+                },
+                { productViews: { some: { creatorId: req.user.id } } },
+                { personViews: { some: { creatorId: req.user.id } } },
+                { works: { some: { creatorId: req.user.id } } },
+                {
+                  templateCovers: {
+                    some: { organizationId: req.user.organizationId },
+                  },
+                },
+              ],
+            }
+          : {}),
+      },
     });
     if (!a) throw new NotFoundException("素材不存在");
     return a;
@@ -249,7 +273,7 @@ export class AssetsController {
   ) {}
   @Get() async list(@Query() q: PageDto, @Req() req: AuthRequest) {
     const where = {
-      organizationId: req.user.organizationId,
+      ...personalScope(req),
       type: q.type,
       name: contains(q.q),
     };
@@ -326,6 +350,7 @@ export class AssetsController {
               type: dto.type,
               tags,
               organizationId: req.user.organizationId,
+              creatorId: req.user.id,
             },
           }),
         ),
@@ -510,6 +535,7 @@ export class TemplatesController {
               name: "模板封面",
               type: "image",
               organizationId: req.user.organizationId,
+              creatorId: req.user.id,
             },
           }),
         ),
@@ -591,7 +617,7 @@ export class WorksController {
   ) {}
   @Get() async list(@Query() q: PageDto, @Req() req: AuthRequest) {
     const where = {
-      organizationId: req.user.organizationId,
+      ...personalScope(req),
       status: q.status as import("@prisma/client").WorkStatus | undefined,
       title: contains(q.q),
     };
@@ -652,7 +678,7 @@ export class WorksController {
             where: {
               assetId: dto.assetId,
               material: {
-                organizationId: req.user.organizationId,
+                ...personalScope(req),
                 deletedAt: { not: null },
               },
             },
@@ -661,7 +687,7 @@ export class WorksController {
             where: {
               assetId: dto.assetId,
               material: {
-                organizationId: req.user.organizationId,
+                ...personalScope(req),
                 deletedAt: null,
               },
             },
@@ -672,7 +698,7 @@ export class WorksController {
           ? await tx.videoCreationDraft.findFirst({
               where: {
                 id: dto.creationId,
-                organizationId: req.user.organizationId,
+                ...personalScope(req),
               },
             })
           : null;
@@ -697,7 +723,7 @@ export class WorksController {
             : null;
         const materials = await tx.material.findMany({
           where: {
-            organizationId: req.user.organizationId,
+            ...personalScope(req),
             id: { in: materialIds },
             deletedAt: null,
           },
@@ -709,6 +735,7 @@ export class WorksController {
           data: {
             ...data,
             organizationId: req.user.organizationId,
+            creatorId: creation?.creatorId || req.user.id,
             title: creation?.title || dto.title,
             templateId: creation?.templateId || dto.templateId,
             caption: dto.caption || "",
@@ -770,7 +797,7 @@ export class WorksController {
     if (!dto.title && !dto.status)
       throw new BadRequestException("请提供作品标题或审核状态");
     const work = await this.db.work.findFirst({
-      where: { id, organizationId: req.user.organizationId },
+      where: { id, ...personalScope(req) },
     });
     if (!work) throw new NotFoundException("作品不存在");
     if (dto.title) requireRole(req);
@@ -796,7 +823,7 @@ export class WorksController {
         this.db.work.update({
           where: {
             id,
-            organizationId: req.user.organizationId,
+            ...personalScope(req),
             status: work.status,
           },
           data: dto,
@@ -815,7 +842,7 @@ export class WorksController {
       "work.delete",
       id,
       this.db.work.delete({
-        where: { id, organizationId: req.user.organizationId },
+        where: { id, ...personalScope(req) },
       }),
     );
     return { success: true };

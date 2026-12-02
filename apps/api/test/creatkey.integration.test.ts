@@ -21,6 +21,8 @@ test("CreatKey 模板导入、槽位替换、视频归档与通用图片任务�
   const template: any = {
     id: "approved-" + randomUUID(),
     title: "审核模板",
+    estimatedKeys: 20,
+    templateFeeKeys: 0,
     description: "来自 CreatKey",
     cover: null,
     compatible: true,
@@ -30,13 +32,21 @@ test("CreatKey 模板导入、槽位替换、视频归档与通用图片任务�
   const model = {
     id: "model",
     name: "测试图生图",
+    baseKeys: 5,
     capability: "ai.image-to-image",
     inputs: [
       { id: "image", label: "参考图", type: "image", required: true },
       { id: "prompt", label: "提示词", type: "text", required: true },
     ],
     outputs: [{ id: "image", type: "image" }],
-    fields: [],
+    fields: [
+      {
+        key: "aspect_ratio",
+        type: "select",
+        defaultValue: "1:1",
+        options: ["1:1", "16:9"],
+      },
+    ],
   };
   const viewModel = {
     ...model,
@@ -51,7 +61,10 @@ test("CreatKey 模板导入、槽位替换、视频归档与通用图片任务�
       },
       { id: "prompt", label: "提示词", type: "text", required: true },
     ],
-    fields: [{ key: "images", maxItems: 10 }],
+    fields: [
+      { key: "images", maxItems: 10 },
+      { key: "size", type: "text", defaultValue: "2048x2048" },
+    ],
   };
   client.ready = () => true;
   client.template = async () => template;
@@ -596,7 +609,9 @@ test("CreatKey 模板导入、槽位替换、视频归档与通用图片任务�
       .filter((s) => s.path === "/model-jobs")
       .at(-1)!;
     assert.equal(personSubmission.body.inputs.images.length, 2);
-    assert.ok(personSubmission.body.inputs.prompt.includes("角色标准设定四视图"));
+    assert.ok(
+      personSubmission.body.inputs.prompt.includes("角色标准设定四视图"),
+    );
     assert.ok(personSubmission.body.inputs.prompt.includes("全身图缺少脚部"));
     assert.equal(
       personSubmission.body.inputs.prompt.includes("商品标准四视图"),
@@ -698,6 +713,32 @@ test("CreatKey 模板导入、槽位替换、视频归档与通用图片任务�
     });
     assert.equal(finalPerson.generationStatus, "ready");
     assert.ok(finalPerson.personViewAssetId);
+    const viewJobs = await db.modelGeneration.findMany({
+      where: {
+        organizationId: org.id,
+        purpose: { in: ["product_views", "person_views"] },
+      },
+    });
+    assert.ok(viewJobs.some((job) => job.modelId === model.id));
+    assert.ok(viewJobs.some((job) => job.modelId === viewModel.id));
+    for (const job of viewJobs) {
+      const parameters = (job.payload as any).parameters;
+      assert.equal(
+        job.modelId === model.id ? parameters.aspect_ratio : parameters.size,
+        job.modelId === model.id ? "16:9" : "2560x1440",
+      );
+    }
+
+    const usage = await db.keyLedger.findMany({
+      where: { userId: user.id, kind: "USAGE" },
+    });
+    assert.ok(usage.length > 0);
+    assert.ok(usage.some((row) => row.amount < 0));
+    assert.equal(
+      (await db.keyWallet.findUniqueOrThrow({ where: { userId: user.id } }))
+        .balance,
+      0,
+    );
   } finally {
     await app.close();
     await db.modelGeneration.deleteMany({ where: { organizationId: org.id } });

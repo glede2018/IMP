@@ -24,7 +24,10 @@ interface Values {
   sort: number;
 }
 export default function MaterialCategories() {
-  const { canWrite } = useAuth();
+  const { user } = useAuth();
+  const canWrite = !!user?.permissions.some(
+    (p) => p === "*" || p === "assets:write",
+  );
   const { message, modal } = App.useApp();
   const client = useQueryClient();
   const [keyword, setKeyword] = useState("");
@@ -40,6 +43,7 @@ export default function MaterialCategories() {
   const invalidate = async () => {
     await Promise.all([
       client.invalidateQueries({ queryKey: ["material-categories"] }),
+      client.invalidateQueries({ queryKey: ["material-category-options"] }),
       client.invalidateQueries({ queryKey: ["materials"] }),
     ]);
   };

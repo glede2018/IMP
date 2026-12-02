@@ -61,13 +61,19 @@ export interface MaterialCategory {
 }
 export const fetchCategories = () =>
   request<MaterialCategory[]>("/material-categories");
+export type CategoryNode = Pick<
+  MaterialCategory,
+  "id" | "name" | "parentId" | "system"
+>;
+export const fetchCategoryOptions = () =>
+  request<CategoryNode[]>("/materials/category-options");
 export interface CategoryOption {
   value: string;
   label: string;
   children?: CategoryOption[];
 }
 export function categoryOptions(
-  rows: MaterialCategory[],
+  rows: CategoryNode[],
   parentId: string | null = null,
 ): CategoryOption[] {
   return rows
@@ -81,7 +87,7 @@ export function categoryOptions(
       };
     });
 }
-export function categoryIds(rows: MaterialCategory[], id?: string) {
+export function categoryIds(rows: CategoryNode[], id?: string) {
   const path: string[] = [];
   let row = rows.find((r) => r.id === id);
   while (row) {

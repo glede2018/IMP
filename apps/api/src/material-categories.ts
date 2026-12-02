@@ -1,3 +1,4 @@
+import { hasPermission, permissionsFor } from "./permissions.js";
 import {
   Controller,
   Get,
@@ -11,11 +12,12 @@ import {
   BadRequestException,
   NotFoundException,
   ConflictException,
+  ForbiddenException,
 } from "@nestjs/common";
 import { IsString, Length, IsOptional, IsInt, Min, Max } from "class-validator";
 import type { Prisma, MaterialCategory } from "@prisma/client";
 import { Database } from "./database.js";
-import { AuthRequest, SessionGuard, requireRole } from "./auth.js";
+import { AuthRequest, SessionGuard } from "./auth.js";
 export class CategoryDto {
   @IsString() @Length(1, 60) name!: string;
   @IsOptional() @IsString() @Length(1, 100) parentId?: string | null;
@@ -78,7 +80,9 @@ export class MaterialCategoriesController {
       rows: MaterialCategory[],
     ) => Promise<unknown>,
   ) {
-    requireRole(req);
+    // 本轮仅拆分菜单访问，分类维护仍沿用已有素材管理权限。
+    if (!hasPermission(permissionsFor(req.user), "assets:write"))
+      throw new ForbiddenException("没有素材管理权限");
     return this.db.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${req.user.organizationId + ":materials"}))`;
       if (

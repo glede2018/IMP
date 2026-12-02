@@ -1,3 +1,5 @@
+import { KeysService } from "./keys.js";
+import { personalScope } from "./personal-scope.js";
 import { stableSlotValues } from "./workflow-slots.js";
 import { randomUUID } from "node:crypto";
 import { CreatKeyClient } from "./creatkey-client.js";
@@ -151,12 +153,23 @@ export class MaterialsController {
     private storage: Storage,
     private creatkey: CreatKeyClient,
   ) {}
+  @Get("category-options") async categoryOptions(@Req() req: AuthRequest) {
+    // 素材表单只读取分类选项，不暴露分类管理列表和素材统计。
+    return this.db.$transaction(async (tx) => {
+      await ensureDefaultCategory(tx, req.user.organizationId);
+      return tx.materialCategory.findMany({
+        where: { organizationId: req.user.organizationId },
+        select: { id: true, name: true, parentId: true, system: true },
+        orderBy: [{ sort: "asc" }, { createdAt: "asc" }],
+      });
+    });
+  }
   @Get() async list(@Query() q: MaterialQuery, @Req() req: AuthRequest) {
     if (q.from && q.to && new Date(q.from) > new Date(q.to))
       throw new BadRequestException("开始时间不能晚于结束时间");
     const contains = { contains: q.q, mode: "insensitive" as const };
     const where: Prisma.MaterialWhereInput = {
-      organizationId: req.user.organizationId,
+      ...personalScope(req),
       type: q.type,
       deletedAt: null,
       createdAt: {
@@ -221,6 +234,7 @@ export class MaterialsController {
         data: {
           ...stored,
           organizationId: req.user.organizationId,
+          creatorId: req.user.id,
           type: "image",
           name: file.originalname.slice(0, 200),
         },
@@ -284,12 +298,13 @@ export class MaterialsController {
           const material = await tx.material.findFirst({
             where: {
               id: saved.materialId,
-              organizationId: req.user.organizationId,
+              ...personalScope(req),
               deletedAt: null,
             },
             include: materialInclude,
           });
           if (
+            saved.creatorId !== req.user.id ||
             saved.purpose !== purpose ||
             saved.modelId !== generationModelId ||
             !material ||
@@ -343,7 +358,7 @@ export class MaterialsController {
         ? await tx.material.findFirst({
             where: {
               id,
-              organizationId: req.user.organizationId,
+              ...personalScope(req),
               deletedAt: null,
             },
             include: materialInclude,
@@ -356,7 +371,7 @@ export class MaterialsController {
         throw new BadRequestException("不能重复选择图片");
       const assets = await tx.asset.findMany({
         where: {
-          organizationId: req.user.organizationId,
+          ...personalScope(req),
           id: { in: dto.fileIds },
         },
       });
@@ -468,6 +483,13 @@ export class MaterialsController {
             payload: viewPayload as Prisma.InputJsonValue,
           },
         });
+        await new KeysService(this.db).track(
+          tx,
+          req.user.id,
+          job.id,
+
+          `${m.name} · 三视图生成`,
+        );
         const queued = await tx.material.update({
           where: { id: m.id },
           data: {
@@ -508,7 +530,7 @@ export class MaterialsController {
     await this.db.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${req.user.organizationId + ":materials"}))`;
       const m = await tx.material.findFirst({
-        where: { id, organizationId: req.user.organizationId, deletedAt: null },
+        where: { id, ...personalScope(req), deletedAt: null },
       });
       if (!m) throw new NotFoundException("素材不存在");
       await tx.material.update({

@@ -260,6 +260,7 @@ test("real database: sessions, CSRF, isolation, roles, CRUD, review and metrics"
         mimeType: "video/mp4",
         size: 12,
         objectKey: `test/${suffix}`,
+        creatorId: users[2].id,
         organizationId: orgA.id,
       },
     });

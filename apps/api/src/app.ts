@@ -1,3 +1,4 @@
+import { KeysService, KeysHistoryController } from "./keys.js";
 import { SocialAccountsController } from "./social-accounts.js";
 import { AccountDataController } from "./account-data.js";
 import { TemplatePreviewsController } from "./template-previews.js";
@@ -120,6 +121,7 @@ class ErrorFilter implements ExceptionFilter {
 @Module({
   imports: [ThrottlerModule.forRoot([{ ttl: 60000, limit: 120 }])],
   controllers: [
+    KeysHistoryController,
     SocialAccountsController,
     WorksLibraryController,
     TemplateCreationsController,
@@ -145,6 +147,7 @@ class ErrorFilter implements ExceptionFilter {
     DouyinAnalyticsController,
   ],
   providers: [
+    KeysService,
     WorkflowEngine,
     WorkflowProvider,
     ModelGenerations,
@@ -171,7 +174,7 @@ export async function createApp() {
   const app = await NestFactory.create<NestExpressApplication>(
     AppModule,
     new ExpressAdapter(),
-    { bodyParser: false },
+    { bodyParser: false, rawBody: true },
   );
   app.useBodyParser("json", { limit: "1mb" });
   app.getHttpAdapter().getInstance().set("trust proxy", proxies);

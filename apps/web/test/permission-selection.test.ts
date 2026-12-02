@@ -47,3 +47,18 @@ test("模板列表和模板市场独立配置，取消列表查看会取消添�
     ["templates", "templates:write"],
   );
 });
+
+test("素材分类菜单独立选择，取消时不影响已有素材权限", () => {
+  assert.deepEqual(
+    selectPermission(["assets", "assets:write"], "material-categories", true),
+    ["assets", "assets:write", "material-categories"],
+  );
+  assert.deepEqual(
+    selectPermission(
+      ["assets", "assets:write", "material-categories"],
+      "material-categories",
+      false,
+    ),
+    ["assets", "assets:write"],
+  );
+});

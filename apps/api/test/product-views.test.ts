@@ -152,3 +152,90 @@ test("商品和人物使用模型默认参数，兼容 defaultValue 并保留 0 
     });
   }
 });
+
+test("产品和人物默认16:9，识别比例参数实际名称且保留其他模型默认值", () => {
+  for (const type of ["product", "person"]) {
+    for (const key of ["aspect_ratio", "aspectRatio", "ratio"]) {
+      const m = {
+        ...model(),
+        fields: [
+          ...model().fields,
+          {
+            key,
+            defaultValue: "1:1",
+            options: [{ value: "1:1" }, { value: "16:9" }],
+          },
+          { key: "quality", default: "high" },
+        ],
+      };
+      const result = productViewPayload(m, ["a", "b"], {}, type);
+      assert.equal(result.parameters[key], "16:9");
+      assert.equal(result.parameters.quality, "high");
+      assert.equal(result.parameters.num_images, 1);
+      if (key !== "aspect_ratio")
+        assert.equal("aspect_ratio" in result.parameters, false);
+      assert.equal(
+        productViewPayload(m, ["a", "b"], { [key]: "1:1" }, type).parameters[
+          key
+        ],
+        "1:1",
+      );
+    }
+  }
+});
+
+test("尺寸枚举模型只选择实际支持的16:9尺寸，尺寸文本沿用供应商格式", () => {
+  for (const type of ["product", "person"]) {
+    for (const [field, expected] of [
+      [
+        {
+          key: "size",
+          default: "1024*1024",
+          options: ["1024*1024", { value: "1280*720" }, { value: "1920*1080" }],
+        },
+        "1280*720",
+      ],
+      [{ key: "size", defaultValue: "2048x2048", type: "text" }, "2560x1440"],
+      [
+        {
+          key: "size",
+          defaultValue: "",
+          type: "text",
+          description: "尺寸，以像素为单位（宽度*高度）",
+        },
+        "1920*1080",
+      ],
+      [
+        {
+          key: "size",
+          defaultValue: "1920*1080",
+          options: ["1280*720", "1920*1080"],
+        },
+        "1920*1080",
+      ],
+    ] as const) {
+      const m = { ...model(), fields: [...model().fields, field] };
+      const result = productViewPayload(m, ["a", "b"], {}, type);
+      assert.equal(result.parameters.size, expected);
+      assert.equal("aspect_ratio" in result.parameters, false);
+    }
+  }
+});
+
+test("不向不支持比例的模型添加参数，不伪造不支持的选项", () => {
+  assert.equal(
+    "aspect_ratio" in productViewPayload(model(), ["a", "b"], {}).parameters,
+    false,
+  );
+  const m = {
+    ...model(),
+    fields: [
+      ...model().fields,
+      { key: "aspect_ratio", default: "1:1", options: ["1:1", "9:16"] },
+    ],
+  };
+  assert.equal(
+    productViewPayload(m, ["a", "b"], {}).parameters.aspect_ratio,
+    "1:1",
+  );
+});

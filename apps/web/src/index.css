@@ -308,6 +308,27 @@ body {
   flex-shrink: 0;
 }
 
+/* 一级菜单统一图标占位与行高，保持分组和直达菜单的文字对齐。 */
+.yp-sidebar-link,
+.yp-sidebar-group-toggle {
+  line-height: 20px;
+  min-height: 42px;
+}
+.yp-sidebar-link > .anticon,
+.yp-sidebar-group-toggle > span > .anticon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  font-size: 18px;
+}
+.yp-sidebar-group-toggle > span > .anticon svg {
+  width: 18px;
+  height: 18px;
+}
+
 /* 侧边栏分组菜单 */
 .yp-sidebar-group-toggle {
   display: flex;
@@ -363,7 +384,7 @@ body {
 .yp-sidebar-subitem {
   display: flex;
   align-items: center;
-  padding: 9px 16px 9px 48px;
+  padding: 9px 16px 9px 64px;
   margin: 0 12px;
   border-radius: var(--yp-radius-md);
   color: var(--yp-neutral-600);

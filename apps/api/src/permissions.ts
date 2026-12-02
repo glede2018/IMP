@@ -9,6 +9,7 @@ export const permissionCatalog = [
   ["templates:write", "模板管理"],
   ["assets", "素材查看"],
   ["assets:write", "素材管理"],
+  ["material-categories", "素材分类查看"],
   ["works", "作品查看"],
   ["works:write", "作品管理"],
   ["works:review", "作品审核"],
@@ -25,6 +26,7 @@ export const permissionCatalog = [
 ] as const;
 const permissionGroups: Record<string, string> = {
   home: "系统首页",
+  "material-categories": "素材分类",
   accounts: "账号",
   "template-catalog": "模板",
   templates: "模板",
@@ -58,9 +60,10 @@ export function permissionsFor(user: AccessUser) {
   ];
 }
 export function moduleFor(path: string) {
+  if (path.startsWith("/api/v1/billing")) return null;
   let p = path.replace(/^\/api\/v1\//, "").split("/")[0];
   if (p === "model-generations") p = "assets";
-  return ["materials", "material-categories"].includes(p)
+  return p === "materials"
     ? "assets"
     : p === "oauth"
       ? "accounts"

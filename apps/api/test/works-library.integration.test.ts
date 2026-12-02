@@ -3,6 +3,7 @@ import "reflect-metadata";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { Readable } from "node:stream";
 import { PrismaClient } from "@prisma/client";
 import { hashPassword } from "../src/security.js";
 import { fixtureAccess } from "./access-fixture.js";
@@ -13,7 +14,26 @@ test("work library: historical filters, task/complete dedup, caption/hashtags, t
     app = await createApp();
   await app.listen(0, "127.0.0.1");
   const base = await app.getUrl(),
-    storage = new Storage();
+    storage = app.get(Storage);
+  // 文件存储使用内存替身，验证个人下载鉴权时不依赖外部 OSS。
+  const files = new Map<string, Buffer>();
+  storage.upload = async (file: any) => {
+    const objectKey = randomUUID();
+    files.set(objectKey, file.buffer);
+    return { objectKey, mimeType: file.mimetype, size: file.size };
+  };
+  storage.links = async (asset: any) => ({
+    preview: `/api/v1/assets/${asset.id}/file`,
+    downloadUrl: `/api/v1/assets/${asset.id}/file?download=1`,
+  });
+  storage.read = async (key: string) =>
+    ({
+      Body: Readable.from(files.get(key)!),
+      ContentLength: files.get(key)!.length,
+    }) as any;
+  storage.remove = async (key: string) => {
+    files.delete(key);
+  };
   const org = await db.organization.create({
       data: { name: "works-test-" + randomUUID() },
     }),
@@ -96,7 +116,7 @@ test("work library: historical filters, task/complete dedup, caption/hashtags, t
     const draft = await db.videoCreationDraft.create({
       data: {
         organizationId: org.id,
-        creatorId: admin.id,
+        creatorId: reader.id,
         templateId: template.id,
         revision: 1,
         title: "100%蛋糕",
@@ -111,7 +131,7 @@ test("work library: historical filters, task/complete dedup, caption/hashtags, t
     const awaiting = await db.videoCreationDraft.create({
       data: {
         organizationId: org.id,
-        creatorId: admin.id,
+        creatorId: reader.id,
         templateId: template.id,
         revision: 1,
         title: "待生成视频",
@@ -126,7 +146,7 @@ test("work library: historical filters, task/complete dedup, caption/hashtags, t
     await db.videoCreationDraft.create({
       data: {
         organizationId: foreign.id,
-        creatorId: admin.id,
+        creatorId: reader.id,
         templateId: template.id,
         revision: 1,
         title: "foreign-secret",

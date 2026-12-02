@@ -52,6 +52,7 @@ function RequireAuth({ children }: { children: ReactNode }) {
       "/help",
       "/permissions/roles",
       "/permissions/users",
+      "/material-categories",
       "/strategy/product-selection",
       "/strategy/social-monitor",
       "/strategy/topic",
@@ -79,7 +80,11 @@ export const router = createBrowserRouter([
         status="error"
         title="页面暂时无法加载"
         subTitle="系统可能已更新，请刷新页面后重试。"
-        extra={<Button type="primary" onClick={() => window.location.reload()}>刷新页面</Button>}
+        extra={
+          <Button type="primary" onClick={() => window.location.reload()}>
+            刷新页面
+          </Button>
+        }
       />
     ),
     element: (
@@ -89,7 +94,10 @@ export const router = createBrowserRouter([
     ),
     children: [
       { index: true, element: <Home /> },
-      { path: "home/business", element: <Navigate to="/?tab=business" replace /> },
+      {
+        path: "home/business",
+        element: <Navigate to="/?tab=business" replace />,
+      },
       { path: "accounts", element: <Accounts /> },
       { path: "assets", element: <Assets /> },
       { path: "material-categories", element: <MaterialCategories /> },

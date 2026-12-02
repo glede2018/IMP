@@ -1,3 +1,5 @@
+import { KeysService } from "./keys.js";
+import { personalScope } from "./personal-scope.js";
 import {
   productViewPayload,
   isMaterialView,
@@ -69,7 +71,7 @@ export class ModelGenerations implements OnModuleInit, OnModuleDestroy {
     const material = await this.db.material.findFirst({
       where: {
         id: dto.materialId,
-        organizationId: req.user.organizationId,
+        ...personalScope(req),
         type,
         deletedAt: null,
       },
@@ -107,6 +109,7 @@ export class ModelGenerations implements OnModuleInit, OnModuleDestroy {
     });
     if (old) {
       if (
+        old.creatorId !== req.user.id ||
         old.purpose !== purpose ||
         old.materialId !== dto.materialId ||
         old.modelId !== dto.modelId ||
@@ -118,7 +121,7 @@ export class ModelGenerations implements OnModuleInit, OnModuleDestroy {
     const material = await this.db.material.findFirst({
       where: {
         id: dto.materialId,
-        organizationId: req.user.organizationId,
+        ...personalScope(req),
         deletedAt: null,
       },
       include: { files: { include: { asset: true } } },
@@ -203,6 +206,7 @@ export class ModelGenerations implements OnModuleInit, OnModuleDestroy {
       });
       if (saved) {
         if (
+          saved.creatorId !== req.user.id ||
           saved.purpose !== purpose ||
           saved.materialId !== dto.materialId ||
           saved.modelId !== dto.modelId ||
@@ -229,6 +233,13 @@ export class ModelGenerations implements OnModuleInit, OnModuleDestroy {
           payload: json(payload),
         },
       });
+      await new KeysService(this.db).track(
+        tx,
+        req.user.id,
+        created.id,
+
+        `${material.name} · 模型生成`,
+      );
       if (
         created.purpose !== purpose ||
         created.materialId !== dto.materialId ||
@@ -281,6 +292,8 @@ export class ModelGenerations implements OnModuleInit, OnModuleDestroy {
       try {
         await this.advance(row);
       } catch (e) {
+        if (!(e instanceof CreatKeyConnectionError) && !row.remoteJobId)
+          await new KeysService(this.db).settle(row.id, 0);
         if (e instanceof CreatKeyConnectionError)
           await this.db.modelGeneration.update({
             where: { id: row.id },
@@ -369,6 +382,8 @@ export class ModelGenerations implements OnModuleInit, OnModuleDestroy {
       });
     }
     const job = await this.client.job(row.organizationId, row.remoteJobId);
+    if (["succeeded", "failed", "cancelled"].includes(job.status))
+      await new KeysService(this.db).settleReported(row.id, job.costKeys);
     if (["failed", "cancelled"].includes(job.status))
       throw new Error(job.error || "模型生成失败");
     if (job.status !== "succeeded") {
@@ -437,6 +452,7 @@ export class ModelGenerations implements OnModuleInit, OnModuleDestroy {
             data: {
               ...file,
               organizationId: row.organizationId,
+              creatorId: row.creatorId,
               type: "image",
               retained: true,
             },
@@ -498,7 +514,7 @@ export class ModelGenerationsController {
     if (!materialId || materialId.length > 100)
       throw new BadRequestException("素材标识无效");
     return this.db.modelGeneration.findMany({
-      where: { materialId, organizationId: req.user.organizationId },
+      where: { materialId, ...personalScope(req) },
       orderBy: { createdAt: "desc" },
       take: 20,
       select: {
@@ -527,7 +543,7 @@ export class ModelGenerationsController {
   }
   @Get(":id") async status(@Param("id") id: string, @Req() req: AuthRequest) {
     const row = await this.db.modelGeneration.findFirst({
-      where: { id, organizationId: req.user.organizationId },
+      where: { id, ...personalScope(req) },
     });
     if (!row) throw new NotFoundException("生成任务不存在");
     const ids = (row.result as any[]).map((r) => r.id),

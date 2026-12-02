@@ -124,6 +124,8 @@ export class CreatKeyTemplatesController {
           data: {
             organizationId: req.user.organizationId,
             sourceTemplateId: source.id,
+            estimatedKeys: source.estimatedKeys,
+            templateFeeKeys: source.templateFeeKeys || 0,
             title: dto.title.trim(),
             description: dto.description.trim(),
             category: dto.category,

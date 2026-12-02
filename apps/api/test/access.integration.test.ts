@@ -287,6 +287,14 @@ test("RBAC: multiple roles, immediate revocation, tenant isolation, administrato
       catalog.find((p: any) => p.key === "accounts").group,
       catalog.find((p: any) => p.key === "accounts:write").group,
     );
+    assert.equal(
+      catalog.find((p: any) => p.key === "material-categories").label,
+      "素材分类查看",
+    );
+    assert.equal(
+      catalog.some((p: any) => p.key.startsWith("recharge")),
+      false,
+    );
     const roleManager = await makeRole("role_manager", ["roles", "accounts"]);
     const superior = await makeRole("superior_unused", [
       "accounts",
@@ -477,8 +485,121 @@ test("RBAC: multiple roles, immediate revocation, tenant isolation, administrato
       storage.upload = originalUpload;
       storage.links = originalLinks;
     }
+    // 菜单权限独立控制；素材表单通过专用接口读取分类选项。
+    for (const permissions of [["assets"], ["assets", "assets:write"]]) {
+      await db.accessRole.update({
+        where: { id: roleManager.id },
+        data: { permissions },
+      });
+      assert.equal(
+        (await call("/material-categories", "GET", undefined, managerCookie))
+          .status,
+        403,
+      );
+      assert.equal(
+        (
+          await call(
+            "/materials/category-options",
+            "GET",
+            undefined,
+            managerCookie,
+          )
+        ).status,
+        200,
+      );
+      assert.equal(
+        (
+          await call(
+            "/material-categories",
+            "POST",
+            { name: "不能创建", sort: 0 },
+            managerCookie,
+          )
+        ).status,
+        403,
+      );
+    }
+    await db.accessRole.update({
+      where: { id: roleManager.id },
+      data: { permissions: ["material-categories"] },
+    });
+    assert.equal(
+      (await call("/material-categories", "GET", undefined, managerCookie))
+        .status,
+      200,
+    );
+    assert.equal(
+      (await call("/assets", "GET", undefined, managerCookie)).status,
+      403,
+    );
+    assert.equal(
+      (
+        await call(
+          "/materials/category-options",
+          "GET",
+          undefined,
+          managerCookie,
+        )
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await call(
+          "/material-categories",
+          "POST",
+          { name: "不能创建", sort: 0 },
+          managerCookie,
+        )
+      ).status,
+      403,
+    );
+    await db.accessRole.update({
+      where: { id: roleManager.id },
+      data: { permissions: ["assets", "assets:write", "material-categories"] },
+    });
+    const category = await call(
+      "/material-categories",
+      "POST",
+      { name: "分类权限", sort: 0 },
+      managerCookie,
+    );
+    assert.equal(category.status, 201);
+    assert.equal(
+      (
+        await call(
+          `/material-categories/${category.data.id}`,
+          "PUT",
+          { name: "修改分类", sort: 1 },
+          managerCookie,
+        )
+      ).status,
+      200,
+    );
+    assert.equal(
+      (
+        await call(
+          `/material-categories/${category.data.id}`,
+          "DELETE",
+          undefined,
+          managerCookie,
+        )
+      ).status,
+      200,
+    );
+    await db.accessRole.update({
+      where: { id: roleManager.id },
+      data: { permissions: [] },
+    });
+    assert.equal(
+      (await call("/material-categories", "GET", undefined, managerCookie))
+        .status,
+      403,
+    );
   } finally {
     for (const oid of [org.id, other.id]) {
+      await db.rechargePackage.deleteMany({ where: { organizationId: oid } });
+      await db.materialCategory.deleteMany({ where: { organizationId: oid } });
       await db.template.deleteMany({ where: { organizationId: oid } });
       await db.asset.deleteMany({ where: { organizationId: oid } });
       await db.auditLog.deleteMany({ where: { organizationId: oid } });

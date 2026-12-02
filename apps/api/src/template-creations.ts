@@ -1,3 +1,5 @@
+import { KeysService } from "./keys.js";
+import { personalScope } from "./personal-scope.js";
 import { isWorkflow, validateWorkflowConfig } from "./workflow-definition.js";
 import {
   selectedWorkflowMaterials,
@@ -98,12 +100,12 @@ export class TemplateCreationsController {
       },
     };
   }
-  @Post(":id/prepare") prepare(
+  @Post(":id/prepare") async prepare(
     @Param("id") id: string,
     @Req() req: AuthRequest,
   ) {
     permission(req, "works:write");
-    return this.db.$transaction(async (tx) => {
+    const result = await this.db.$transaction(async (tx) => {
       const context = await this.context(tx, req, id);
       const tags = await tx.templateTrackingTag.findMany({
         where: {
@@ -120,6 +122,7 @@ export class TemplateCreationsController {
         execution: this.engine.availability(context.template.config),
       };
     });
+    return result;
   }
   @Get("creation-materials") async materials(
     @Query("type") type: string,
@@ -134,7 +137,7 @@ export class TemplateCreationsController {
       throw new BadRequestException("素材筛选参数无效");
     const rows = await this.db.material.findMany({
       where: {
-        organizationId: req.user.organizationId,
+        ...personalScope(req),
         deletedAt: null,
         type,
         ...(type === "product"
@@ -168,7 +171,7 @@ export class TemplateCreationsController {
       })),
     );
   }
-  @Post(":id/creations") create(
+  @Post(":id/creations") async create(
     @Param("id") id: string,
     @Body() dto: CreationDto,
     @Req() req: AuthRequest,
@@ -244,7 +247,7 @@ export class TemplateCreationsController {
       const materials = await tx.material.findMany({
         where: {
           id: { in: ids },
-          organizationId: req.user.organizationId,
+          ...personalScope(req),
           deletedAt: null,
         },
         include: {
@@ -350,6 +353,13 @@ export class TemplateCreationsController {
           entityId: draft.id,
         },
       });
+      await new KeysService(this.db).track(
+        tx,
+        req.user.id,
+        draft.id,
+
+        `${template.title} · 视频生成`,
+      );
       return draft;
     });
   }

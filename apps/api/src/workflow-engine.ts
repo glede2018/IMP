@@ -1,3 +1,5 @@
+import { KeysService } from "./keys.js";
+import { personalScope } from "./personal-scope.js";
 import { CreatKeyClient, CreatKeyConnectionError } from "./creatkey-client.js";
 import {
   Injectable,
@@ -175,6 +177,8 @@ export class WorkflowEngine implements OnModuleInit, OnModuleDestroy {
       try {
         await this.advance(row);
       } catch (error) {
+        if (!(error instanceof CreatKeyConnectionError) && !row.remoteJobId)
+          await new KeysService(this.db).settle(row.id, 0);
         if (error instanceof CreatKeyConnectionError) {
           await this.db.videoCreationDraft.update({
             where: { id: row.id },
@@ -394,6 +398,8 @@ export class WorkflowEngine implements OnModuleInit, OnModuleDestroy {
       });
     }
     const job = await this.creatkey.job(row.organizationId, row.remoteJobId);
+    if (["succeeded", "failed", "cancelled"].includes(job.status))
+      await new KeysService(this.db).settleReported(row.id, job.costKeys);
     if (["failed", "cancelled"].includes(job.status))
       throw new Error(job.error || "CreatKey 视频生成失败");
     await this.db.videoCreationDraft.update({
@@ -473,6 +479,7 @@ export class WorkflowEngine implements OnModuleInit, OnModuleDestroy {
           data: {
             ...uploaded,
             organizationId: row.organizationId,
+            creatorId: row.creatorId,
             type: "video",
             name: file.originalname,
             retained: true,
@@ -481,6 +488,7 @@ export class WorkflowEngine implements OnModuleInit, OnModuleDestroy {
         await tx.work.create({
           data: {
             organizationId: row.organizationId,
+            creatorId: row.creatorId,
             title: row.title,
             assetId: asset.id,
             creationId: row.id,
@@ -520,7 +528,7 @@ export class WorkflowRunsController {
     if (!hasPermission(permissionsFor(req.user), "works:write"))
       throw new ForbiddenException("没有生成视频权限");
     const row = await this.db.videoCreationDraft.findFirst({
-      where: { id, organizationId: req.user.organizationId },
+      where: { id, ...personalScope(req) },
     });
     if (!row) throw new NotFoundException("生成任务不存在");
     return row;
@@ -551,10 +559,34 @@ export class WorkflowRunsController {
       (row.templateSnapshot as any).config,
     );
     if (!available.ready) throw new BadRequestException(available.reason!);
-    // 只允许尚未提交过模型服务的配置开始执行，避免重试产生重复计费。
-    await this.db.videoCreationDraft.updateMany({
-      where: { id, status: "awaiting_provider" },
-      data: { status: "queued", error: null },
+    if (row.status !== "awaiting_provider") return this.status(id, req);
+    const template = await this.db.template.findFirst({
+      where: { id: row.templateId, organizationId: row.organizationId },
+    });
+    if (!template) throw new BadRequestException("模板已不存在");
+    const keys = new KeysService(this.db);
+    // 锁定任务后补建消耗追踪，避免并发启动产生重复任务。
+    await this.db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "VideoCreationDraft" WHERE id=${id} FOR UPDATE`;
+      const current = await tx.videoCreationDraft.findUniqueOrThrow({
+        where: { id },
+      });
+      if (current.status !== "awaiting_provider") return;
+      if (!current.creatorId)
+        throw new BadRequestException("任务缺少创建用户，请重新生成");
+      const reservation = await tx.keyReservation.findUnique({ where: { id } });
+      if (reservation?.status === "settled")
+        throw new BadRequestException("该任务已结算，请重新生成");
+      await keys.track(
+        tx,
+        current.creatorId,
+        id,
+        `${template.title} · 视频生成`,
+      );
+      await tx.videoCreationDraft.update({
+        where: { id },
+        data: { status: "queued", error: null },
+      });
     });
     return this.status(id, req);
   }

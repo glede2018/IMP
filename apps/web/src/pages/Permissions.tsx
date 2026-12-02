@@ -123,7 +123,12 @@ export default function Permissions({ kind }: { kind: "roles" | "users" }) {
     setEditing(record);
     setAction(mode);
     form.resetFields();
-    if (mode === "permissions") setGrants((record as AccessRole).permissions);
+    if (mode === "permissions")
+      setGrants(
+        (record as AccessRole).permissions.filter(
+          (key) => key !== "recharge" && key !== "recharge/manage",
+        ),
+      );
     else
       form.setFieldsValue(
         record
@@ -414,7 +419,7 @@ export default function Permissions({ kind }: { kind: "roles" | "users" }) {
               { title: "创建时间", dataIndex: "createdAt", render: formatDate },
               {
                 title: "操作",
-                width: 320,
+                width: 330,
                 render: (_, u) => (
                   <Space size={12}>
                     <Button

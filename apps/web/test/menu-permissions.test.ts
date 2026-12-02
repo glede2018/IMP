@@ -30,3 +30,17 @@ test("内容运营和经营贡献归属系统首页权限，数据中心仍独�
   assert.equal(canAccess(analytics, "/home/business"), false);
   assert.equal(canAccess(analytics, "/analytics"), true);
 });
+
+test("素材分类菜单独立授权，不随素材库权限自动显示", () => {
+  assert.equal(menuKey("/material-categories"), "material-categories");
+  const assets = { permissions: ["assets", "assets:write"] } as UserInfo;
+  assert.equal(canAccess(assets, "/assets"), true);
+  assert.equal(canAccess(assets, "/material-categories"), false);
+  const categories = { permissions: ["material-categories"] } as UserInfo;
+  assert.equal(canAccess(categories, "/material-categories"), true);
+  assert.equal(canAccess(categories, "/assets"), false);
+  assert.equal(
+    canAccess({ permissions: ["*"] } as UserInfo, "/material-categories"),
+    true,
+  );
+});

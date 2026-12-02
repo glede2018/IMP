@@ -212,7 +212,7 @@ export default function Templates() {
                     }
                   >
                     <div className="flex justify-between items-start gap-2 mb-2">
-                      <h3 className="text-base font-semibold m-0 min-w-0 break-words">
+                      <h3 className="text-sm font-semibold m-0 min-w-0 break-words">
                         {t.title}
                       </h3>
                       <Space size={0} wrap className="shrink-0">
@@ -220,15 +220,6 @@ export default function Templates() {
                         {!t.active && <Tag>已下架</Tag>}
                       </Space>
                     </div>
-                    <p
-                      className="text-sm mb-3"
-                      style={{
-                        color: "var(--yp-neutral-500)",
-                        overflowWrap: "anywhere",
-                      }}
-                    >
-                      {t.description}
-                    </p>
                     <Button
                       type="primary"
                       block

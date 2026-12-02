@@ -194,7 +194,6 @@ function CreationForm({ context }: { context: CreationContext }) {
             <Space wrap>
               <h3 className="text-lg font-semibold m-0">{template.title}</h3>
               <Tag color="orange">{categoryMap[template.category]}</Tag>
-              <Tag>v{template.revision}</Tag>
             </Space>
             <p
               className="text-sm mt-3 mb-0"
@@ -260,7 +259,6 @@ function CreationForm({ context }: { context: CreationContext }) {
                         setPicker(slot.materialType as "product" | "person");
                       }}
                     />
-
                   </div>
                 ))}
               </Space>
@@ -446,7 +444,6 @@ function CreationForm({ context }: { context: CreationContext }) {
           onSave={(rows) => {
             if (pickerSlot) {
               setSlotMaterials((prev) => ({ ...prev, [pickerSlot]: rows[0] }));
-
             } else if (picker === "person") setPerson(rows[0] || null);
             else setProducts(rows);
             setPicker(null);

@@ -25,8 +25,12 @@ export default function MediaPreview({
           />
         ) : asset.mimeType.startsWith("video/") ? (
           <video
+            key={asset.id}
             src={asset.preview}
             controls
+            autoPlay
+            muted
+            playsInline
             style={{ width: "100%", maxHeight: "65vh" }}
           />
         ) : asset.mimeType.startsWith("audio/") ? (

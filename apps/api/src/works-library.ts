@@ -1,3 +1,4 @@
+import { isSuperAdmin } from "./personal-scope.js";
 import {
   Controller,
   Get,
@@ -34,10 +35,10 @@ export class WorkLibraryQuery {
   @Type(() => Number) @IsInt() @Min(1) page = 1;
   @Type(() => Number) @IsInt() @Min(1) @Max(100) pageSize = 10;
 }
-const sources = (org: string) => Prisma.sql`
- SELECT 'work' AS kind,w.id,w.title,w."createdAt",w."templateId",w."templateSnapshot",w."materialSnapshot",'completed' AS "taskStatus" FROM "Work" w WHERE w."organizationId"=${org}
+const sources = (org: string, userId?: string) => Prisma.sql`
+ SELECT 'work' AS kind,w.id,w.title,w."createdAt",w."templateId",w."templateSnapshot",w."materialSnapshot",'completed' AS "taskStatus" FROM "Work" w WHERE w."organizationId"=${org} ${userId ? Prisma.sql`AND w."creatorId"=${userId}` : Prisma.empty}
  UNION ALL
- SELECT 'creation',d.id,d.title,d."createdAt",d."templateId",d."templateSnapshot",d."materialSnapshot",d.status FROM "VideoCreationDraft" d WHERE d."organizationId"=${org} AND NOT EXISTS (SELECT 1 FROM "Work" w WHERE w."creationId"=d.id AND w."organizationId"=${org})
+ SELECT 'creation',d.id,d.title,d."createdAt",d."templateId",d."templateSnapshot",d."materialSnapshot",d.status FROM "VideoCreationDraft" d WHERE d."organizationId"=${org} ${userId ? Prisma.sql`AND d."creatorId"=${userId}` : Prisma.empty} AND NOT EXISTS (SELECT 1 FROM "Work" w WHERE w."creationId"=d.id AND w."organizationId"=${org})
 `;
 const materialsSql = Prisma.sql`jsonb_array_elements(CASE WHEN jsonb_typeof(l."materialSnapshot")='array' THEN l."materialSnapshot" ELSE '[]'::jsonb END)`;
 export function materialSnapshot(value: Prisma.JsonValue | null) {
@@ -86,10 +87,10 @@ export class WorksLibraryController {
     const materials = await this.db.$queryRaw<
       { id: string; name: string; type: string }[]
     >(
-      Prisma.sql`WITH library AS (${sources(org)}) SELECT DISTINCT m->>'id' AS id,m->>'name' AS name,m->>'type' AS type FROM library l CROSS JOIN LATERAL ${materialsSql} m WHERE m->>'type' IN ('person','product') AND m->>'id' IS NOT NULL AND m->>'name' IS NOT NULL ORDER BY name,id`,
+      Prisma.sql`WITH library AS (${sources(org, isSuperAdmin(req) ? undefined : req.user.id)}) SELECT DISTINCT m->>'id' AS id,m->>'name' AS name,m->>'type' AS type FROM library l CROSS JOIN LATERAL ${materialsSql} m WHERE m->>'type' IN ('person','product') AND m->>'id' IS NOT NULL AND m->>'name' IS NOT NULL ORDER BY name,id`,
     );
     const templates = await this.db.$queryRaw<{ id: string; name: string }[]>(
-      Prisma.sql`WITH library AS (${sources(org)}) SELECT DISTINCT l."templateId" AS id,COALESCE(l."templateSnapshot"->>'title',t.title,'历史模板') AS name FROM library l LEFT JOIN "Template" t ON t.id=l."templateId" AND t."organizationId"=${org} WHERE l."templateId" IS NOT NULL ORDER BY name,id`,
+      Prisma.sql`WITH library AS (${sources(org, isSuperAdmin(req) ? undefined : req.user.id)}) SELECT DISTINCT l."templateId" AS id,COALESCE(l."templateSnapshot"->>'title',t.title,'历史模板') AS name FROM library l LEFT JOIN "Template" t ON t.id=l."templateId" AND t."organizationId"=${org} WHERE l."templateId" IS NOT NULL ORDER BY name,id`,
     );
     const unique = (rows: { id: string; name: string }[]) => [
       ...new Map(
@@ -126,7 +127,7 @@ export class WorksLibraryController {
         conditions.push(
           Prisma.sql`EXISTS (SELECT 1 FROM ${materialsSql} m WHERE m->>'type'=${type} AND m->>'id'=${id})`,
         );
-    const base = Prisma.sql`WITH library AS (${sources(req.user.organizationId)})`;
+    const base = Prisma.sql`WITH library AS (${sources(req.user.organizationId, isSuperAdmin(req) ? undefined : req.user.id)})`;
     const where = Prisma.sql`WHERE ${Prisma.join(conditions, " AND ")}`;
     const [keys, total] = await this.db.$transaction([
       this.db.$queryRaw<{ id: string; kind: string; taskStatus: string }[]>(

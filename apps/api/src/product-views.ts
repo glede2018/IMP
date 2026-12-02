@@ -14,6 +14,69 @@ export const viewJobField = (purpose: string) =>
 export const viewAssetField = (purpose: string) =>
   purpose === "person_views" ? "personViewAssetId" : "productViewAssetId";
 const negative = (key: string) => /negative|负面/.test(key);
+export const MATERIAL_VIEW_ASPECT_RATIO = "16:9";
+const optionValues = (field: any): unknown[] =>
+  Array.isArray(field.options)
+    ? field.options.map((option: any) => option?.value ?? option)
+    : [];
+const dimensions = (value: unknown) => {
+  const match =
+    typeof value === "string" ? /^(\d+)\s*([xX*×])\s*(\d+)$/.exec(value) : null;
+  return match
+    ? { width: Number(match[1]), height: Number(match[3]), separator: match[2] }
+    : null;
+};
+const landscape = (value: unknown) => {
+  const size = dimensions(value);
+  return (
+    !!size &&
+    size.width > 0 &&
+    size.height > 0 &&
+    size.width * 9 === size.height * 16
+  );
+};
+function materialViewRatioDefaults(
+  fields: any[],
+  settings: Record<string, unknown>,
+) {
+  const ratios = fields.filter((field) =>
+    ["aspectratio", "ratio", "imageratio"].includes(
+      String(field.key).replace(/[_-]/g, "").toLowerCase(),
+    ),
+  );
+  if (ratios.length) {
+    for (const field of ratios) {
+      const options = optionValues(field);
+      if (!options.length || options.includes(MATERIAL_VIEW_ASPECT_RATIO))
+        settings[field.key] = MATERIAL_VIEW_ASPECT_RATIO;
+    }
+    return;
+  }
+  // 部分图片模型用像素尺寸而非比例。只按其声明格式及选项设置，不修改质量、分辨率等其他参数。
+  for (const field of fields.filter((field) =>
+    ["size", "image_size", "imageSize"].includes(field.key),
+  )) {
+    const options = optionValues(field);
+    const current = settings[field.key];
+    if (landscape(current)) continue;
+    if (options.length) {
+      const value = options.find(landscape);
+      if (value !== undefined) settings[field.key] = value;
+      continue;
+    }
+    const original = dimensions(current);
+    if (original) {
+      // 保持既有清晰度档位：2K 方图改为 2K 横图，小尺寸采用 1080p 横图。
+      const large = Math.max(original.width, original.height) >= 2048;
+      settings[field.key] =
+        `${large ? 2560 : 1920}${original.separator}${large ? 1440 : 1080}`;
+    } else {
+      const hint = `${field.description || ""} ${field.helpText || ""} ${field.placeholder || ""}`;
+      if (/宽度\s*\*\s*高度|width\s*\*\s*height/i.test(hint))
+        settings[field.key] = "1920*1080";
+    }
+  }
+}
 // 多张参考图必须全部传入；模型不支持时直接拒绝，不能静默丢图。
 export function productViewPayload(
   model: any,
@@ -67,6 +130,7 @@ export function productViewPayload(
       .map((f: any) => [f.key, f.defaultValue ?? f.default])
       .filter(([, value]: any[]) => value != null && value !== ""),
   );
+  materialViewRatioDefaults(parameterFields, settings);
   Object.assign(settings, parameters);
   const negPort = model.inputs.find(
     (p: any) => p.type === "text" && negative(p.id),

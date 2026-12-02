@@ -16,7 +16,7 @@ import { remove } from "@/services/api";
 import {
   categoryOptions,
   categoryIds,
-  fetchCategories,
+  fetchCategoryOptions,
   saveMaterial,
   type Material,
   type MaterialFile,
@@ -49,8 +49,8 @@ export default function MaterialEditor({
   const fresh = useRef(new Set<string>());
   const [imageUploadError, setImageUploadError] = useState(false);
   const categories = useQuery({
-    queryKey: ["material-categories"],
-    queryFn: fetchCategories,
+    queryKey: ["material-category-options"],
+    queryFn: fetchCategoryOptions,
     enabled: !person,
   });
   const initializedCategory = useRef(false);
