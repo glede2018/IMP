@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import SidebarGroup from "@/components/SidebarGroup";
+import KeysBalance from "@/components/KeysBalance";
 import { Suspense, useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
@@ -22,6 +23,8 @@ import {
   FolderOpenOutlined,
   SafetyCertificateOutlined,
   TeamOutlined,
+  WalletOutlined,
+  TransactionOutlined,
 } from "@ant-design/icons";
 import { Avatar, Button, Dropdown, App, Spin, Tooltip } from "antd";
 import GlobalSearch from "@/components/GlobalSearch";
@@ -63,6 +66,19 @@ const settingsNav = [
     label: "素材分类",
   },
 ];
+const rechargeNav = {
+  key: "recharge",
+  icon: <WalletOutlined />,
+  label: "充值中心",
+  children: [
+    { key: "/recharge/pay", icon: <WalletOutlined />, label: "充值" },
+    {
+      key: "/recharge/records",
+      icon: <TransactionOutlined />,
+      label: "消费记录",
+    },
+  ],
+};
 
 function isSettingsActive(pathname: string): boolean {
   return settingsNav.some(
@@ -133,6 +149,8 @@ const pageTitleMap: Record<string, string> = {
   "/settings": "账号设置",
   "/permissions/roles": "角色管理",
   "/permissions/users": "用户管理",
+  "/recharge/pay": "充值",
+  "/recharge/records": "消费记录",
 };
 
 function getPageTitle(pathname: string): string {
@@ -185,9 +203,13 @@ export default function MainLayout() {
   const [strategyOpen, setStrategyOpen] = useState(
     isStrategyActive(location.pathname),
   );
+  const [rechargeOpen, setRechargeOpen] = useState(
+    location.pathname.startsWith("/recharge/"),
+  );
 
   useEffect(() => {
     if (isSettingsActive(location.pathname)) setSettingsOpen(true);
+    if (location.pathname.startsWith("/recharge/")) setRechargeOpen(true);
   }, [location.pathname]);
 
   const settingsActive = isSettingsActive(location.pathname);
@@ -317,6 +339,20 @@ export default function MainLayout() {
               onToggle={() => setContentOpen((value) => !value)}
             />
           )}
+          {rechargeNav.children.some((item) => canAccess(user, item.key)) && (
+            <SidebarGroup
+              id="recharge"
+              label={rechargeNav.label}
+              icon={rechargeNav.icon}
+              items={rechargeNav.children.filter((item) =>
+                canAccess(user, item.key),
+              )}
+              collapsed={collapsed}
+              open={rechargeOpen}
+              active={location.pathname.startsWith("/recharge/")}
+              onToggle={() => setRechargeOpen((value) => !value)}
+            />
+          )}
           {strategyNav.children.some((item) => canAccess(user, item.key)) && (
             <SidebarGroup
               id="strategy"
@@ -389,6 +425,7 @@ export default function MainLayout() {
           </h1>
           <div className="flex items-center gap-4">
             <GlobalSearch />
+            <KeysBalance />
             <Dropdown
               menu={{ items: accountMenuItems }}
               trigger={["click"]}

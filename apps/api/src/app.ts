@@ -1,4 +1,5 @@
 import { KeysService, KeysHistoryController } from "./keys.js";
+import { CreatKeyBillingController } from "./creatkey-billing.js";
 import { SocialAccountsController } from "./social-accounts.js";
 import { AccountDataController } from "./account-data.js";
 import { TemplatePreviewsController } from "./template-previews.js";
@@ -121,6 +122,7 @@ class ErrorFilter implements ExceptionFilter {
 @Module({
   imports: [ThrottlerModule.forRoot([{ ttl: 60000, limit: 120 }])],
   controllers: [
+    CreatKeyBillingController,
     KeysHistoryController,
     SocialAccountsController,
     WorksLibraryController,

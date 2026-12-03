@@ -8,12 +8,22 @@ import {
   Req,
   UseGuards,
   Logger,
+  ForbiddenException,
 } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { Type } from "class-transformer";
-import { IsInt, Min, Max } from "class-validator";
+import {
+  IsInt,
+  Min,
+  Max,
+  IsOptional,
+  IsString,
+  Length,
+  IsISO8601,
+} from "class-validator";
 import { Database } from "./database.js";
 import { SessionGuard, type AuthRequest } from "./auth.js";
+import { hasPermission, permissionsFor } from "./permissions.js";
 
 export function keysAmount(value: unknown, label = "Keys") {
   if (
@@ -29,7 +39,7 @@ export function keysAmount(value: unknown, label = "Keys") {
 @Injectable()
 export class KeysService {
   constructor(private db: Database) {}
-  // 钱包数据保留供以后恢复计费使用，当前生成流程不检查、不扣减余额。
+  // 历史个人钱包仅兼容旧数据；当前余额和扣费由 CreatKey 绑定账户统一管理。
   async wallet(userId: string) {
     await this.db.keyWallet.createMany({
       data: [{ userId }],
@@ -71,44 +81,45 @@ export class KeysService {
       const record = await tx.keyReservation.findUnique({ where: { id } });
       if (!record || !["tracking", "reserved"].includes(record.status)) return;
       const userId = record.userId;
-      await tx.keyWallet.createMany({
-        data: [{ userId }],
-        skipDuplicates: true,
-      });
-      await tx.$queryRaw`SELECT "userId" FROM "KeyWallet" WHERE "userId"=${userId} FOR UPDATE`;
-      // 兼容关闭计费前已预留的任务：归还预留金额，实际消耗只记记录。
-      const release = record.status === "reserved" ? record.estimated : 0;
-      const wallet = await tx.keyWallet.update({
-        where: { userId },
-        data: {
-          balance: { increment: release },
-          reserved: { decrement: release },
-        },
-      });
-      if (release)
-        await tx.keyLedger.create({
+      let balanceAfter = 0,
+        reservedAfter = 0;
+      // 仅兼容旧任务的个人预留退款，新任务不创建或更新个人钱包。
+      if (record.status === "reserved") {
+        await tx.$queryRaw`SELECT "userId" FROM "KeyWallet" WHERE "userId"=${userId} FOR UPDATE`;
+        const wallet = await tx.keyWallet.update({
+          where: { userId },
           data: {
-            userId,
-            kind: "RELEASE",
-            amount: release,
-            balanceAfter: wallet.balance,
-            reservedAfter: wallet.reserved,
-            reference: `release:${id}`,
-            description: `解除预留：${record.description}`,
+            balance: { increment: record.estimated },
+            reserved: { decrement: record.estimated },
           },
         });
+        balanceAfter = wallet.balance;
+        reservedAfter = wallet.reserved;
+        if (record.estimated)
+          await tx.keyLedger.create({
+            data: {
+              userId,
+              kind: "RELEASE",
+              amount: record.estimated,
+              balanceAfter,
+              reservedAfter,
+              reference: `release:${id}`,
+              description: `解除预留：${record.description}`,
+            },
+          });
+      }
       await tx.keyReservation.update({
         where: { id },
         data: { status: "settled", actual, settledAt: new Date() },
       });
-      // USAGE 与历史实际扣款 CONSUME 区分，避免以后启用计费时混淆。
+      // 实际扣费已经由 CreatKey 完成，IMP 仅记录用户归属和实际用量。
       await tx.keyLedger.create({
         data: {
           userId,
           kind: "USAGE",
           amount: -actual,
-          balanceAfter: wallet.balance,
-          reservedAfter: wallet.reserved,
+          balanceAfter,
+          reservedAfter,
           reference: `usage:${id}`,
           description: record.description,
         },
@@ -119,8 +130,12 @@ export class KeysService {
 class UsageQuery {
   @Type(() => Number) @IsInt() @Min(1) page = 1;
   @Type(() => Number) @IsInt() @Min(1) @Max(100) pageSize = 10;
+  @IsOptional() @IsString() @Length(1, 100) userId?: string;
+  @IsOptional() @IsString() @Length(0, 120) q?: string;
+  @IsOptional() @IsISO8601() start?: string;
+  @IsOptional() @IsISO8601() end?: string;
 }
-// 当前只保留本人消耗记录查询；充值、套餐、调整和支付回调均不注册。
+// 消费按 IMP 发起用户记账，记录查看权限与充值权限独立。
 @Controller("billing")
 @UseGuards(SessionGuard)
 export class KeysHistoryController {
@@ -129,13 +144,42 @@ export class KeysHistoryController {
     @Req() req: AuthRequest,
     @Query() query: UsageQuery,
   ) {
-    const where = { userId: req.user.id, kind: { in: ["USAGE", "CONSUME"] } };
+    if (!hasPermission(permissionsFor(req.user), "recharge/records"))
+      throw new ForbiddenException("没有消费记录查看权限");
+    if (query.start && query.end && new Date(query.start) > new Date(query.end))
+      throw new BadRequestException("开始时间不能晚于结束时间");
+    const keyword = query.q?.trim();
+    const where: Prisma.KeyLedgerWhereInput = {
+      user: { organizationId: req.user.organizationId },
+      ...(query.userId ? { userId: query.userId } : {}),
+      kind: { in: ["USAGE", "CONSUME"] },
+      ...(keyword
+        ? {
+            OR: [
+              { description: { contains: keyword, mode: "insensitive" } },
+              { user: { name: { contains: keyword, mode: "insensitive" } } },
+              {
+                user: { username: { contains: keyword, mode: "insensitive" } },
+              },
+            ],
+          }
+        : {}),
+      ...(query.start || query.end
+        ? {
+            createdAt: {
+              ...(query.start ? { gte: new Date(query.start) } : {}),
+              ...(query.end ? { lte: new Date(query.end) } : {}),
+            },
+          }
+        : {}),
+    };
     const [items, total] = await this.db.$transaction([
       this.db.keyLedger.findMany({
         where,
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
+        include: { user: { select: { id: true, name: true, username: true } } },
       }),
       this.db.keyLedger.count({ where }),
     ]);

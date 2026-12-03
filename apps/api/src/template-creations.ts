@@ -1,4 +1,5 @@
 import { KeysService } from "./keys.js";
+import { CreatKeyClient } from "./creatkey-client.js";
 import { personalScope } from "./personal-scope.js";
 import { isWorkflow, validateWorkflowConfig } from "./workflow-definition.js";
 import {
@@ -72,6 +73,7 @@ export class TemplateCreationsController {
     private db: Database,
     private storage: Storage,
     private engine: WorkflowEngine,
+    private creatkey: CreatKeyClient,
   ) {}
   private async context(
     tx: Prisma.TransactionClient,
@@ -122,6 +124,24 @@ export class TemplateCreationsController {
         execution: this.engine.availability(context.template.config),
       };
     });
+    if (
+      (result.template.config as any)?.source === "creatkey-api" &&
+      result.template.sourceTemplateId
+    ) {
+      const quotes = await this.creatkey.templateQuotes(
+        req.user.organizationId,
+        [result.template.sourceTemplateId],
+      );
+      const quote = quotes.find(
+        (item) => item.id === result.template.sourceTemplateId,
+      );
+      result.template.estimatedKeys = quote?.estimatedKeys ?? null;
+      if (quote?.estimatedKeys == null)
+        result.execution = {
+          ready: false,
+          reason: quote?.pricingError || "当前模板暂时无法报价",
+        };
+    }
     return result;
   }
   @Get("creation-materials") async materials(

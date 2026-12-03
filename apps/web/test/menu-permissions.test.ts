@@ -3,6 +3,20 @@ import assert from "node:assert/strict";
 import { canAccess, menuKey } from "../src/services/permissions.ts";
 import type { UserInfo } from "../src/types";
 
+test("充值和消费记录菜单独立授权，旧充值权限不自动获得新权限", () => {
+  for (const [permissions, pay, records] of [
+    [["recharge/pay"], true, false],
+    [["recharge/records"], false, true],
+    [["recharge", "recharge/manage"], false, false],
+    [["*"], true, true],
+    [[], false, false],
+  ] as const) {
+    const user = { permissions: [...permissions] } as UserInfo;
+    assert.equal(canAccess(user, "/recharge/pay"), pay);
+    assert.equal(canAccess(user, "/recharge/records"), records);
+  }
+});
+
 test("模板列表与市场使用各自菜单权限，管理员仍可访问两个页面", () => {
   assert.equal(menuKey("/template-catalog"), "template-catalog");
   assert.equal(menuKey("/templates"), "templates");

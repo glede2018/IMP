@@ -19,7 +19,8 @@ export type RemoteTemplate = {
     description: string;
     preview: string | null;
   }[];
-  estimatedKeys: number;
+  estimatedKeys: number | null;
+  pricingError?: string | null;
   templateFeeKeys: number;
 };
 export type RemoteJob = {
@@ -132,6 +133,15 @@ export class CreatKeyClient {
       `/templates/${encodeURIComponent(id)}`,
       org,
     );
+  }
+  templateQuotes(org: string, templateIds: string[]) {
+    return this.request<
+      {
+        id: string;
+        estimatedKeys: number | null;
+        pricingError: string | null;
+      }[]
+    >("/template-quotes", org, { templateIds });
   }
   job(org: string, id: string) {
     return this.request<RemoteJob>(`/jobs/${encodeURIComponent(id)}`, org);

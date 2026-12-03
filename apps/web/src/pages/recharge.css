@@ -1,0 +1,110 @@
+.yp-recharge-balance {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 20px 24px;
+}
+.yp-recharge-label {
+  color: var(--yp-neutral-600);
+  font-size: 14px;
+}
+.yp-recharge-packages.ant-radio-group {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  width: 100%;
+}
+.yp-recharge-packages .yp-recharge-package.ant-radio-button-wrapper {
+  height: auto;
+  padding: 24px;
+  border: 1px solid var(--yp-border);
+  border-radius: var(--yp-radius-md);
+  color: var(--yp-neutral-900);
+  background: var(--yp-neutral-0);
+  line-height: 1.5;
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+.yp-recharge-packages .ant-radio-button-wrapper::before {
+  display: none;
+}
+.yp-recharge-packages .yp-recharge-package:hover {
+  border-color: var(--yp-primary);
+}
+.yp-recharge-packages .yp-recharge-package.ant-radio-button-wrapper-checked {
+  border-color: var(--yp-primary);
+  background: var(--yp-primary-50);
+  box-shadow: 0 0 0 1px var(--yp-primary);
+}
+.yp-recharge-package-name {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+}
+.yp-recharge-package-keys {
+  display: block;
+  margin-top: 16px;
+  font-weight: 600;
+}
+.yp-recharge-price {
+  display: block;
+  margin-top: 20px;
+  font-size: 28px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.yp-recharge-price > span {
+  margin-right: 4px;
+  font-size: 16px;
+  font-weight: 400;
+}
+.yp-recharge-checkout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--yp-border);
+}
+.yp-recharge-selection,
+.yp-recharge-pay {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.yp-recharge-pay > span {
+  color: var(--yp-neutral-900);
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.yp-recharge-qrcode {
+  border: 1px solid var(--yp-border);
+  border-radius: var(--yp-radius-md);
+  padding: 8px;
+  background: #fff;
+}
+@media (max-width: 900px) {
+  .yp-recharge-packages.ant-radio-group {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 560px) {
+  .yp-recharge-packages.ant-radio-group {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .yp-recharge-balance {
+    padding: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .yp-recharge-packages .yp-recharge-package.ant-radio-button-wrapper {
+    transition: none;
+  }
+}

@@ -126,7 +126,9 @@ export default function Permissions({ kind }: { kind: "roles" | "users" }) {
     if (mode === "permissions")
       setGrants(
         (record as AccessRole).permissions.filter(
-          (key) => key !== "recharge" && key !== "recharge/manage",
+          (key) =>
+            (catalog.data || []).some((item) => item.key === key) ||
+            key === "*",
         ),
       );
     else

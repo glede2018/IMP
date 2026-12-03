@@ -2,6 +2,8 @@ import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Alert, Button, Form, Select } from "antd";
 import { request } from "@/services/api";
+import { useKeysBalance } from "@/services/billing";
+import KeysAmount from "./KeysAmount";
 type Port = {
   id: string;
   type: string;
@@ -15,6 +17,7 @@ type Model = {
   inputs: Port[];
   outputs: Port[];
   fields: Field[];
+  baseKeys?: number;
 };
 export default function MaterialViewModelFields({
   imageCount,
@@ -25,6 +28,7 @@ export default function MaterialViewModelFields({
   required: boolean;
 }) {
   const form = Form.useFormInstance();
+  const balance = useKeysBalance();
   const modelId = Form.useWatch("viewModelId", form);
   const query = useQuery({
     queryKey: ["creatkey-models"],
@@ -79,6 +83,12 @@ export default function MaterialViewModelFields({
                 throw new Error(
                   `当前模型最多支持 ${maxImages(model)} 张参考图，请更换模型`,
                 );
+              if (
+                typeof model.baseKeys === "number" &&
+                balance.data &&
+                balance.data.balance < model.baseKeys
+              )
+                throw new Error("Keys 余额不足，请联系有充值权限的管理员充值");
             },
           },
         ]}
@@ -97,6 +107,21 @@ export default function MaterialViewModelFields({
           }))}
         />
       </Form.Item>
+      {model && (
+        <div className="mb-4">
+          <KeysAmount amount={model.baseKeys} />
+        </div>
+      )}
+      {model &&
+        typeof model.baseKeys === "number" &&
+        balance.data &&
+        balance.data.balance < model.baseKeys && (
+          <Alert
+            className="mb-3"
+            type="warning"
+            message="Keys 余额不足，请联系有充值权限的管理员充值"
+          />
+        )}
       {!query.isLoading && !query.error && !models.length && (
         <Alert className="mb-3" type="info" message="暂无可用模型" />
       )}

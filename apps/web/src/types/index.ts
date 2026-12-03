@@ -66,6 +66,7 @@ export interface Asset {
   createdAt: string;
 }
 export interface Template {
+  estimatedKeys?: number | null;
   active: boolean;
   id: string;
   title: string;

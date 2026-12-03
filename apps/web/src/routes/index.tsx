@@ -14,6 +14,8 @@ const Analytics = lazy(() => import("@/pages/Analytics"));
 const HelpCenter = lazy(() => import("@/pages/HelpCenter"));
 const Permissions = lazy(() => import("@/pages/Permissions"));
 const Settings = lazy(() => import("@/pages/Settings"));
+const Recharge = lazy(() => import("@/pages/Recharge"));
+const UsageRecords = lazy(() => import("@/pages/UsageRecords"));
 import Login from "@/pages/Login";
 const VideoEditor = lazy(() => import("@/pages/VideoEditor"));
 const ProductSelection = lazy(() => import("@/pages/ProductSelection"));
@@ -53,6 +55,8 @@ function RequireAuth({ children }: { children: ReactNode }) {
       "/permissions/roles",
       "/permissions/users",
       "/material-categories",
+      "/recharge/pay",
+      "/recharge/records",
       "/strategy/product-selection",
       "/strategy/social-monitor",
       "/strategy/topic",
@@ -118,6 +122,8 @@ export const router = createBrowserRouter([
       { path: "permissions/roles", element: <Permissions kind="roles" /> },
       { path: "permissions/users", element: <Permissions kind="users" /> },
       { path: "settings", element: <Settings /> },
+      { path: "recharge/pay", element: <Recharge /> },
+      { path: "recharge/records", element: <UsageRecords /> },
       { path: "*", element: <Navigate to="/" replace /> },
     ],
   },

@@ -77,6 +77,8 @@ test("CreatKey 模板导入、槽位替换、视频归档与通用图片任务�
     if (path.startsWith("/templates?"))
       return { items: [template], total: 1, page: 1, pageSize: 10 };
     if (path === "/models") return [model, viewModel];
+    if (path === "/template-quotes")
+      return [{ id: template.id, estimatedKeys: 25, pricingError: null }];
     submissions.push({ path, body, key });
     return { id: path === "/model-jobs" ? "model-job" : "video-job" };
   };
@@ -184,6 +186,8 @@ test("CreatKey 模板导入、槽位替换、视频归档与通用图片任务�
       slotTypes: { image: "product" },
     });
     assert.equal(imported.status, 201, JSON.stringify(imported.body));
+    // 导入保存的是旧快照 20，列表和使用页必须显示实时返回的 25。
+    assert.equal((await call("/templates")).body.items[0].estimatedKeys, 25);
     await setPermissions(["*"]);
     // 已有导入记录也按需获取最终视频，不需要重新导入或修改执行配置。
     template.previewVideo = { type: "video", url: "https://test/preview.mp4" };
@@ -331,6 +335,7 @@ test("CreatKey 模板导入、槽位替换、视频归档与通用图片任务�
       "POST",
     );
     assert.equal(prepared.status, 201);
+    assert.equal(prepared.body.template.estimatedKeys, 25);
     assert.equal(prepared.body.execution.ready, true);
     const availabilityPath = `/templates/${imported.body.id}/availability`;
     assert.equal(
@@ -734,11 +739,7 @@ test("CreatKey 模板导入、槽位替换、视频归档与通用图片任务�
     });
     assert.ok(usage.length > 0);
     assert.ok(usage.some((row) => row.amount < 0));
-    assert.equal(
-      (await db.keyWallet.findUniqueOrThrow({ where: { userId: user.id } }))
-        .balance,
-      0,
-    );
+    assert.equal(await db.keyWallet.count({ where: { userId: user.id } }), 0);
   } finally {
     await app.close();
     await db.modelGeneration.deleteMany({ where: { organizationId: org.id } });

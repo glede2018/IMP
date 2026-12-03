@@ -12,7 +12,7 @@ import { DouyinService } from "../dist/douyin.js";
 import { CreatKeyClient } from "../dist/creatkey-client.js";
 import { hashPassword } from "../src/security.js";
 
-test("关闭充值和余额限制：零余额记录实际消耗、幂等、个人隔离与历史预留兼容", async () => {
+test("绑定 CreatKey 账户充值、IMP 用户消费记录权限、幂等及历史预留兼容", async () => {
   const db = new PrismaClient();
   const org = await db.organization.create({
     data: { name: `usage-${randomUUID()}` },
@@ -86,14 +86,24 @@ test("关闭充值和余额限制：零余额记录实际消耗、幂等、个�
         headers: { ...headers, cookie },
         ...(body ? { body: JSON.stringify(body) } : {}),
       });
-    for (const path of [
-      "/billing/packages",
-      "/billing/manage/packages",
-      "/billing/balance",
-      "/billing/orders/unused",
-    ]) {
-      assert.equal((await call(path)).status, 404);
-    }
+    const remote: any[] = [];
+    app.get(CreatKeyClient).request = async (
+      path: string,
+      orgId: string,
+      body?: any,
+      key?: string,
+    ) => {
+      remote.push({ path, orgId, body, key });
+      if (path === "/billing/account") return { balance: 500, frozen: 20 };
+      if (path === "/billing/packages")
+        return [
+          { id: "remote-package", name: "套餐", keys: 100, amountFen: 1000 },
+        ];
+      return { id: "remote-order", status: "PENDING" };
+    };
+    assert.equal((await call("/billing/packages")).status, 403);
+    assert.equal((await call("/billing/ledger")).status, 403);
+    assert.equal((await call("/billing/orders/unused")).status, 403);
     assert.equal(
       (
         await call("/billing/orders", cookies[0], "POST", {
@@ -101,8 +111,46 @@ test("关闭充值和余额限制：零余额记录实际消耗、幂等、个�
           requestId: randomUUID(),
         })
       ).status,
-      404,
+      403,
     );
+    assert.deepEqual(await (await call("/billing/balance")).json(), {
+      balance: 500,
+      frozen: 20,
+    });
+    assert.deepEqual(
+      await (await call("/billing/balance", cookies[1])).json(),
+      { balance: 500, frozen: 20 },
+    );
+    await db.accessRole.updateMany({
+      where: { organizationId: org.id, name: "A" },
+      data: {
+        permissions: [
+          "assets",
+          "assets:write",
+          "works",
+          "works:write",
+          "templates",
+          "recharge/pay",
+          "recharge/records",
+        ],
+      },
+    });
+    assert.equal((await call("/billing/packages")).status, 200);
+    const requestId = randomUUID();
+    assert.equal(
+      (
+        await call("/billing/orders", cookies[0], "POST", {
+          packageId: "remote-package",
+          requestId,
+        })
+      ).status,
+      201,
+    );
+    const orderCall = remote.find((r) => r.path === "/billing/orders");
+    assert.equal(orderCall.orgId, org.id);
+    assert.equal(orderCall.key, `${users[0].id}:${requestId}`);
+    assert.deepEqual(orderCall.body, { packageId: "remote-package" });
+    assert.equal((await call("/billing/manage/packages")).status, 404);
     const keys = app.get(KeysService);
     const ids = [randomUUID(), randomUUID()];
     await Promise.all(
@@ -121,6 +169,10 @@ test("关闭充值和余额限制：零余额记录实际消耗、幂等、个�
       keys.settle(ids[0], 15),
       keys.settle(ids[1], 120),
     ]);
+    assert.equal(
+      await db.keyWallet.count({ where: { userId: users[0].id } }),
+      0,
+    );
     const wallet = await keys.wallet(users[0].id);
     assert.equal(wallet.balance, 0);
     assert.equal(wallet.reserved, 0);
@@ -138,8 +190,15 @@ test("关闭充值和余额限制：零余额记录实际消耗、幂等、个�
         .sort((a: number, b: number) => a - b),
       [-120, -15],
     );
+    assert.equal((await call("/billing/ledger", cookies[1])).status, 403);
+    assert.ok(
+      ledger.items.every(
+        (row: any) => row.user.id === users[0].id && row.user.name === "A",
+      ),
+    );
     assert.equal(
-      (await (await call("/billing/ledger", cookies[1])).json()).total,
+      (await (await call(`/billing/ledger?userId=${users[1].id}`)).json())
+        .total,
       0,
     );
     assert.equal((await call("/billing/ledger", "")).status, 401);
@@ -206,10 +265,55 @@ test("关闭充值和余额限制：零余额记录实际消耗、幂等、个�
     const released = await keys.wallet(users[1].id);
     assert.equal(released.balance, 50);
     assert.equal(released.reserved, 0);
+    const allRecords = await (await call("/billing/ledger")).json();
+    assert.ok(
+      allRecords.items.some(
+        (row: any) => row.user.id === users[1].id && row.user.name === "B",
+      ),
+    );
+    const ownRecords = await (
+      await call(`/billing/ledger?userId=${users[0].id}`)
+    ).json();
+    assert.ok(
+      ownRecords.items.every((row: any) => row.user.id === users[0].id),
+    );
+    const searched = await (await call("/billing/ledger?q=旧任务")).json();
+    assert.equal(searched.total, 1);
+    assert.equal(searched.items[0].user.name, "B");
+    const future = new Date(Date.now() + 86400000).toISOString();
+    assert.equal(
+      (
+        await (
+          await call(`/billing/ledger?start=${encodeURIComponent(future)}`)
+        ).json()
+      ).total,
+      0,
+    );
+    assert.equal(
+      (
+        await call(
+          "/billing/ledger?start=2026-12-03T00:00:00Z&end=2026-12-01T00:00:00Z",
+        )
+      ).status,
+      400,
+    );
+
     assert.equal(
       await db.keyLedger.count({ where: { reference: `usage:${oldId}` } }),
       1,
     );
+    await db.accessRole.updateMany({
+      where: { organizationId: org.id, name: "A" },
+      data: { permissions: ["recharge/pay"] },
+    });
+    assert.equal((await call("/billing/packages")).status, 200);
+    assert.equal((await call("/billing/ledger")).status, 403);
+    await db.accessRole.updateMany({
+      where: { organizationId: org.id, name: "A" },
+      data: { permissions: ["recharge/records"] },
+    });
+    assert.equal((await call("/billing/packages")).status, 403);
+    assert.equal((await call("/billing/ledger")).status, 200);
   } finally {
     await app.close();
     await db.videoCreationDraft.deleteMany({

@@ -1,4 +1,6 @@
 import TemplatePreview from "@/components/TemplatePreview";
+import KeysAmount from "@/components/KeysAmount";
+import { useKeysBalance } from "@/services/billing";
 import { workflowConfig, type SlotValue } from "@/services/workflow";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -88,6 +90,11 @@ function CreationLoader({ id }: { id: string }) {
 }
 function CreationForm({ context }: { context: CreationContext }) {
   const { template, tags } = context;
+  const balance = useKeysBalance();
+  const insufficient =
+    typeof template.estimatedKeys === "number" &&
+    !!balance.data &&
+    balance.data.balance < template.estimatedKeys;
   const workflow = workflowConfig(template.config);
   const [slotMaterials, setSlotMaterials] = useState<
     Record<string, PickMaterial>
@@ -126,6 +133,10 @@ function CreationForm({ context }: { context: CreationContext }) {
     setRequestId(crypto.randomUUID());
   };
   const submit = async () => {
+    if (insufficient) {
+      message.warning("Keys 余额不足，请联系有充值权限的管理员充值");
+      return;
+    }
     const v = await form.validateFields();
     if (!slotReady) {
       message.warning("请选择人物素材和产品素材");
@@ -204,6 +215,13 @@ function CreationForm({ context }: { context: CreationContext }) {
           </div>
         </Card>
         <Card styles={{ body: { padding: 24 } }}>
+          {insufficient && (
+            <Alert
+              className="mb-4"
+              type="warning"
+              message="Keys 余额不足，请联系有充值权限的管理员充值"
+            />
+          )}
           <h2 className="text-xl font-semibold m-0">生成配置</h2>
           {!workflow && (
             <Space direction="vertical" size={16} className="w-full">
@@ -414,10 +432,11 @@ function CreationForm({ context }: { context: CreationContext }) {
               size="large"
               icon={<ThunderboltOutlined />}
               loading={busy}
-              disabled={!slotReady || !!saved}
+              disabled={!slotReady || !!saved || insufficient}
               onClick={() => void submit().catch(() => undefined)}
             >
-              开始生成
+              <span>开始生成</span>
+              <KeysAmount amount={template.estimatedKeys} color="inherit" />
             </Button>
           </Form>
         </Card>

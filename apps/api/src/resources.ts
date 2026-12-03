@@ -30,6 +30,7 @@ import { Prisma } from "@prisma/client";
 import type { Response } from "express";
 import { accountView, authorizationSelect } from "./douyin.js";
 import { Database } from "./database.js";
+import { CreatKeyClient } from "./creatkey-client.js";
 import { Storage, downloadDisposition } from "./storage.js";
 import { SessionGuard, AuthRequest, requireRole } from "./auth.js";
 import {
@@ -436,6 +437,7 @@ export class TemplatesController {
     private db: Database,
     private ops: Operations,
     private storage: Storage,
+    private creatkey: CreatKeyClient,
   ) {}
   @Get() async list(@Query() q: TemplatePageDto, @Req() req: AuthRequest) {
     const canManage = hasPermission(
@@ -460,10 +462,29 @@ export class TemplatesController {
       }),
       this.db.template.count({ where }),
     ]);
+    const sourceIds = items
+      .filter(
+        (item) =>
+          (item.config as any)?.source === "creatkey-api" &&
+          item.sourceTemplateId,
+      )
+      .map((item) => item.sourceTemplateId!);
+    const prices = sourceIds.length
+      ? await this.creatkey
+          .templateQuotes(req.user.organizationId, sourceIds)
+          .catch(() => [])
+      : [];
+    const priceMap = new Map(prices.map((price) => [price.id, price]));
     return {
       items: await Promise.all(
         items.map(async ({ coverAsset, ...t }) => ({
           ...t,
+          ...((t.config as any)?.source === "creatkey-api"
+            ? {
+                estimatedKeys:
+                  priceMap.get(t.sourceTemplateId || "")?.estimatedKeys ?? null,
+              }
+            : {}),
           cover: coverAsset
             ? (await this.storage.links(coverAsset)).preview
             : null,
